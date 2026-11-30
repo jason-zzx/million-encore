@@ -75,16 +75,16 @@ import type {
   Camp,
   Difficulty,
   EnemyId,
+  EventOutcomeState,
   IdolId,
   MapNode,
   MetaSaveData,
+  PendingEncounter,
   RosterEntry,
   RpgSkillConfig,
   RunState,
   Specialty,
   SpeedMode,
-  SuddenBonusConfig,
-  TheaterEventConfig,
   UnitId,
   UnitSynergyConfig,
 } from './types/game';
@@ -156,13 +156,6 @@ interface ActiveCutInBanner {
   phase: CutInPhase;
 }
 
-interface EventOutcomeState {
-  text: string;
-  relicId?: string;
-  cardIds?: string[];
-  upgradedIdolId?: IdolId;
-}
-
 export function App() {
   const [meta, setMeta] = useState<MetaSaveData>(() => loadMetaSave());
   const [savedRunPreview, setSavedRunPreview] = useState<RunState | null>(() => loadActiveRun());
@@ -183,22 +176,8 @@ export function App() {
   const [reorderMode, setReorderMode] = useState(false);
   const [reorderSourceId, setReorderSourceId] = useState<IdolId | null>(null);
 
-  const [recruitChoices, setRecruitChoices] = useState<IdolId[]>([]);
-  const [recruitTitle, setRecruitTitle] = useState<string>('招募伙伴加入冒险');
-  const [rescueMessage, setRescueMessage] = useState<string | null>(null);
-  const [lootState, setLootState] = useState<{
-    source: 'mob' | 'elite' | 'boss';
-    relics: string[];
-    cards: string[];
-    pendingCardToReplace?: string;
-    trainingCamp?: Camp;
-    trainingUsed?: boolean;
-    pendingBossAdvance?: boolean;
-  } | null>(null);
-  const [campfireTraining, setCampfireTraining] = useState<{
-    available: boolean;
-    used: boolean;
-  }>({ available: false, used: false });
+  const [victoryRescueMessage, setVictoryRescueMessage] = useState<string | null>(null);
+  const [pendingLootCardReplace, setPendingLootCardReplace] = useState<string | null>(null);
   const [masterTrainingModal, setMasterTrainingModal] = useState<{
     mode: 'shop' | 'campfire' | 'elite';
     camp?: Camp;
@@ -211,29 +190,9 @@ export function App() {
     cost: number;
   } | null>(null);
   const [pendingEventDupConfirm, setPendingEventDupConfirm] = useState<{
-    choice: TheaterEventConfig['choices'][number];
+    choice: (typeof THEATER_EVENTS)[number]['choices'][number];
     dupInfo: { relicName: string; goldAmount: number };
   } | null>(null);
-  const [pendingCardReplace, setPendingCardReplace] = useState<{
-    cardIds: string[];
-    sourceLabel: string;
-  } | null>(null);
-  const [currentEvent, setCurrentEvent] = useState<TheaterEventConfig | null>(null);
-  const [eventOutcome, setEventOutcome] = useState<EventOutcomeState | null>(null);
-  const [pendingSudden, setPendingSudden] = useState<{
-    bonus: SuddenBonusConfig;
-    node: MapNode;
-    rolledRelicId?: string;
-  } | null>(null);
-
-  const [shopItems, setShopItems] = useState<{
-    recruits: IdolId[];
-    trainings: Camp[];
-    relics: string[];
-    cards: string[];
-    restUsed: boolean;
-    refreshCount: number;
-  }>({ recruits: [], trainings: [], relics: [], cards: [], restUsed: false, refreshCount: 0 });
 
   // Modals & Inspectors
   const [formationOpen, setFormationOpen] = useState(false);
@@ -382,7 +341,7 @@ export function App() {
       updatedAt: Date.now(),
     };
     setRun(previewRun);
-    setRescueMessage(
+    setVictoryRescueMessage(
       mode === 'victory' ? '765 剧场的大家，今天是最闪耀的 Encore！' : null,
     );
     setScreen(mode === 'victory' ? 'run_victory' : 'run_defeat');
@@ -411,10 +370,20 @@ export function App() {
   );
 
   const updateRun = (nextRun: RunState) => {
+    runRef.current = nextRun;
     setRun(nextRun);
     saveActiveRun(nextRun);
     setSavedRunPreview(nextRun);
   };
+
+  const activeEncounter = run?.pendingEncounter;
+  const activeLoot = activeEncounter?.kind === 'loot' ? activeEncounter : null;
+  const activeRecruit = activeEncounter?.kind === 'recruit' ? activeEncounter : null;
+  const activeShop = activeEncounter?.kind === 'shop' ? activeEncounter : null;
+  const activeEventState = activeEncounter?.kind === 'event' ? activeEncounter : null;
+  const currentEvent = activeEventState
+    ? THEATER_EVENTS.find((ev) => ev.id === activeEventState.eventId) ?? null
+    : null;
 
   const updateMeta = (updater: (prev: MetaSaveData) => MetaSaveData) => {
     setMeta((prev) => {
@@ -562,8 +531,10 @@ export function App() {
     if (!savedRunPreview) return;
     setBattle(null);
     setRun(savedRunPreview);
+    runRef.current = savedRunPreview;
     setSelectedIdolId(savedRunPreview.activeOrder[0] ?? 'mirai');
-    setScreen('map');
+    const enc = savedRunPreview.pendingEncounter;
+    setScreen(!enc || enc.kind === 'sudden' ? 'map' : enc.kind);
   };
 
   const markNodeCleared = (currentRun: RunState, nodeId: string): RunState => {
@@ -631,13 +602,16 @@ export function App() {
         overflowCards.push(cid);
       }
     }
-    if (overflowCards.length > 0) {
-      setPendingCardReplace({ cardIds: overflowCards, sourceLabel });
-    }
+    const existingOverflow = currentRun.pendingCardReplace?.cardIds ?? [];
+    const nextOverflow = [...existingOverflow, ...overflowCards];
     return {
       ...currentRun,
       pocketCards: nextCards,
       seenCardIds: [...new Set([...(currentRun.seenCardIds ?? []), ...nextCards])],
+      pendingCardReplace:
+        nextOverflow.length > 0
+          ? { cardIds: nextOverflow, sourceLabel }
+          : currentRun.pendingCardReplace,
     };
   };
 
@@ -673,7 +647,10 @@ export function App() {
     return picked;
   };
 
-  const rollShopInventory = (currentRun: RunState, nextRefreshCount = 0) => {
+  const buildShopEncounter = (
+    currentRun: RunState,
+    nextRefreshCount = 0,
+  ): Extract<PendingEncounter, { kind: 'shop' }> => {
     const eligible = IDOLS.filter((i) => (currentRun.roster[i.id]?.stars ?? 0) < 3).map((i) => i.id);
     const unowned = eligible.filter((id) => !currentRun.roster[id]).sort(() => Math.random() - 0.5);
     const ownedDup = eligible.filter((id) => Boolean(currentRun.roster[id])).sort(() => Math.random() - 0.5);
@@ -688,15 +665,15 @@ export function App() {
     const relics = shuffledRelics.slice(0, 2).map((r) => r.id);
     const shuffledCards = [...TACTICAL_CARDS].sort(() => Math.random() - 0.5);
     const cards = shuffledCards.slice(0, 2).map((c) => c.id);
-    setMasterTrainingModal(null);
-    setShopItems({
+    return {
+      kind: 'shop',
       recruits,
       trainings,
       relics,
       cards,
       restUsed: false,
       refreshCount: nextRefreshCount,
-    });
+    };
   };
 
   const addIdolToRun = (currentRun: RunState, idolId: IdolId): RunState => {
@@ -735,6 +712,7 @@ export function App() {
   const enterNodeDirect = (workingRun: RunState, node: MapNode) => {
     const markedRun: RunState = {
       ...workingRun,
+      pendingEncounter: undefined,
       map: {
         ...workingRun.map,
         currentNodeId: node.id,
@@ -798,32 +776,43 @@ export function App() {
       launchBattle(markedRun);
     } else if (node.type === 'recruit') {
       const cleared = markNodeCleared(markedRun, node.id);
-      updateRun(cleared);
-      setRescueMessage(null);
-      setRecruitTitle('招募伙伴加入冒险');
-      setRecruitChoices(rollRecruitPool(cleared, 3));
+      updateRun({
+        ...cleared,
+        pendingEncounter: {
+          kind: 'recruit',
+          title: '招募伙伴加入冒险',
+          choices: rollRecruitPool(cleared, 3),
+        },
+      });
       setScreen('recruit');
     } else if (node.type === 'campfire') {
       const cleared = markNodeCleared(markedRun, node.id);
-      updateRun(cleared);
       const hasUpgradeable = Object.values(cleared.roster).some((e) => e.stars < 3);
-      setCampfireTraining({
-        available: hasUpgradeable && Math.random() < 0.45,
-        used: false,
+      updateRun({
+        ...cleared,
+        pendingEncounter: {
+          kind: 'campfire',
+          trainingAvailable: hasUpgradeable && Math.random() < 0.45,
+        },
       });
-      setMasterTrainingModal(null);
       setScreen('campfire');
     } else if (node.type === 'shop') {
       const cleared = markNodeCleared(markedRun, node.id);
-      updateRun(cleared);
-      rollShopInventory(cleared, 0);
+      updateRun({
+        ...cleared,
+        pendingEncounter: buildShopEncounter(cleared, 0),
+      });
       setScreen('shop');
     } else if (node.type === 'event') {
       const cleared = markNodeCleared(markedRun, node.id);
-      updateRun(cleared);
       const ev = THEATER_EVENTS[Math.floor(Math.random() * THEATER_EVENTS.length)];
-      setCurrentEvent(ev);
-      setEventOutcome(null);
+      updateRun({
+        ...cleared,
+        pendingEncounter: {
+          kind: 'event',
+          eventId: ev.id,
+        },
+      });
       setScreen('event');
     }
   };
@@ -839,26 +828,36 @@ export function App() {
           rolledRelicId = unowned[Math.floor(Math.random() * unowned.length)].id;
         }
       }
-      setPendingSudden({ bonus, node, rolledRelicId });
+      updateRun({
+        ...run,
+        pendingEncounter: {
+          kind: 'sudden',
+          bonusId: bonus.id,
+          nodeId: node.id,
+          rolledRelicId,
+        },
+      });
       return;
     }
     enterNodeDirect(run, node);
   };
 
   const claimSuddenBonusAndProceed = () => {
-    if (!run || !pendingSudden) return;
-    const { bonus, node, rolledRelicId } = pendingSudden;
+    if (!run || activeEncounter?.kind !== 'sudden') return;
+    const suddenBonus = SUDDEN_BONUSES.find((b) => b.id === activeEncounter.bonusId);
+    const suddenNode = run.map.layers.flat().find((n) => n.id === activeEncounter.nodeId && !n.cleared);
+    if (!suddenBonus || !suddenNode) return;
     let nextRun = { ...run };
-    if (bonus.effectKey === 'bonus_gold_and_card') {
+    if (suddenBonus.effectKey === 'bonus_gold_and_card') {
       nextRun.funds += 55;
       nextRun = addCardsToRunWithOverflow(nextRun, ['encore_overdrive'], '突发惊喜补给');
-    } else if (bonus.effectKey === 'bonus_relic') {
-      if (rolledRelicId) {
-        nextRun = applyRelicAcquisitionToRun(nextRun, rolledRelicId);
+    } else if (suddenBonus.effectKey === 'bonus_relic') {
+      if (activeEncounter.rolledRelicId) {
+        nextRun = applyRelicAcquisitionToRun(nextRun, activeEncounter.rolledRelicId);
       } else {
         nextRun.funds += 60;
       }
-    } else if (bonus.effectKey === 'bonus_heal_and_atk') {
+    } else if (suddenBonus.effectKey === 'bonus_heal_and_atk') {
       const nextRoster = { ...nextRun.roster };
       for (const id of Object.keys(nextRoster) as IdolId[]) {
         const e = nextRoster[id];
@@ -872,48 +871,70 @@ export function App() {
     }
 
     const layers = nextRun.map.layers.map((layer) =>
-      layer.map((n) => (n.id === node.id ? { ...n, hasSuddenBonus: false } : n)),
+      layer.map((n) => (n.id === suddenNode.id ? { ...n, hasSuddenBonus: false } : n)),
     );
-    nextRun = { ...nextRun, map: { ...nextRun.map, layers } };
-    setPendingSudden(null);
-    enterNodeDirect(nextRun, { ...node, hasSuddenBonus: false });
+    nextRun = {
+      ...nextRun,
+      map: { ...nextRun.map, layers },
+      pendingEncounter: undefined,
+    };
+    enterNodeDirect(nextRun, { ...suddenNode, hasSuddenBonus: false });
   };
 
-  const finalizeVictoryOrDefeat = (resolvedBattle: BattleState) => {
+  const clearBattleState = () => {
+    setBattle(null);
+    setReorderMode(false);
+    setReorderSourceId(null);
+    setBattleBanner(null);
+  };
+
+  const handleBattleVictory = (resolvedBattle: BattleState, waitMs: number) => {
     const currentRun = runRef.current;
     if (!currentRun) return;
-    const clearBattleState = () => {
-      setBattle(null);
-      setReorderMode(false);
-      setReorderSourceId(null);
-      setBattleBanner(null);
+
+    setBattlePhase('victory_wait');
+    setBattleBanner('★ 战斗胜利！ ★');
+
+    const rescueEnemy = resolvedBattle.enemies.find((e) => ENEMY_MAP[e.configId].isRescueRole);
+    const rescueText = rescueEnemy ? ENEMY_MAP[rescueEnemy.configId].rescueDialogue ?? undefined : undefined;
+
+    let updatedRun = applyPostBattleToRoster(currentRun, resolvedBattle);
+    if (updatedRun.map.currentNodeId) {
+      updatedRun = markNodeCleared(updatedRun, updatedRun.map.currentNodeId);
+    }
+
+    const commitVictory = (
+      nextRun: RunState,
+      pendingEncounter: Extract<PendingEncounter, { kind: 'loot' | 'recruit' }>,
+      wipe: { title: string; subtitle: string; accent: string },
+    ) => {
+      updateRun({ ...nextRun, pendingEncounter });
+      schedule(() => {
+        withStageWipe({ mode: 'battle_exit', ...wipe }, () => {
+          clearBattleState();
+          setScreen(pendingEncounter.kind);
+        });
+      }, waitMs);
     };
 
-    if (resolvedBattle.status === 'victory') {
-      const rescueEnemy = resolvedBattle.enemies.find((e) => ENEMY_MAP[e.configId].isRescueRole);
-      const rescueText = rescueEnemy ? ENEMY_MAP[rescueEnemy.configId].rescueDialogue ?? null : null;
-
-      let updatedRun = applyPostBattleToRoster(currentRun, resolvedBattle);
-      if (updatedRun.map.currentNodeId) {
-        updatedRun = markNodeCleared(updatedRun, updatedRun.map.currentNodeId);
-      }
-
-      if (resolvedBattle.isBoss) {
-        const maxAct = updatedRun.difficulty === 'million_mix' ? 4 : 3;
-        if (updatedRun.act >= maxAct) {
-          clearActiveRun();
-          setSavedRunPreview(null);
-          updateMeta((m) => settleRunToMeta(m, updatedRun, { isVictory: true }));
-          setRun(updatedRun);
-          setRescueMessage(rescueText);
-          const epKey: StorySceneKey =
-            updatedRun.difficulty === 'million_mix' ? 'epilogue_mm' : 'epilogue_normal';
-          const epScene = buildStoryScene(
-            epKey,
-            updatedRun.activeOrder[0] ?? 'mirai',
-            [...updatedRun.activeOrder, ...updatedRun.benchOrder],
-            updatedRun.difficulty,
-          );
+    if (resolvedBattle.isBoss) {
+      const maxAct = updatedRun.difficulty === 'million_mix' ? 4 : 3;
+      if (updatedRun.act >= maxAct) {
+        clearActiveRun();
+        setSavedRunPreview(null);
+        updateMeta((m) => settleRunToMeta(m, updatedRun, { isVictory: true }));
+        runRef.current = updatedRun;
+        setRun(updatedRun);
+        setVictoryRescueMessage(rescueText ?? null);
+        const epKey: StorySceneKey =
+          updatedRun.difficulty === 'million_mix' ? 'epilogue_mm' : 'epilogue_normal';
+        const epScene = buildStoryScene(
+          epKey,
+          updatedRun.activeOrder[0] ?? 'mirai',
+          [...updatedRun.activeOrder, ...updatedRun.benchOrder],
+          updatedRun.difficulty,
+        );
+        schedule(() => {
           withStageWipe(
             {
               mode: 'battle_exit',
@@ -932,166 +953,139 @@ export function App() {
               });
             },
           );
-          return;
-        }
-        const nextAct = (updatedRun.act + 1) as 1 | 2 | 3 | 4;
-        const nextActCfg = ACT_MAP[nextAct];
-        const nextForecast = ACT_FORECASTS[(updatedRun.seed + nextAct) % ACT_FORECASTS.length];
-        const activeOrder = [...updatedRun.activeOrder];
-        const benchOrder = [...updatedRun.benchOrder];
-        while (activeOrder.length < nextActCfg.activeCap && benchOrder.length > 0) {
-          activeOrder.push(benchOrder.shift()!);
-        }
-        const advancedRun: RunState = {
-          ...updatedRun,
-          act: nextAct,
-          activeOrder,
-          benchOrder,
-          forecastId: nextForecast.id,
-          map: generateActMap(nextAct, updatedRun.seed),
-        };
-        updateRun(advancedRun);
-        setRescueMessage(rescueText);
-
-        const rareUnowned = RELICS.filter(
-          (r) => !advancedRun.relicIds.includes(r.id) && r.rarity === 'rare',
-        ).sort(() => Math.random() - 0.5);
-        const otherUnowned = RELICS.filter(
-          (r) => !advancedRun.relicIds.includes(r.id) && r.rarity !== 'rare' && r.rarity !== 'starter',
-        ).sort(() => Math.random() - 0.5);
-        const bossRelics = [...rareUnowned, ...otherUnowned].slice(0, 3).map((r) => r.id);
-
-        if (bossRelics.length > 0) {
-          setLootState({
-            source: 'boss',
-            relics: bossRelics,
-            cards: [],
-            pendingBossAdvance: true,
-          });
-          withStageWipe(
-            {
-              mode: 'battle_exit',
-              title: 'BOSS CLEARED',
-              subtitle: `迈向 ${nextActCfg.title}`,
-              accent: '#ffe15a',
-            },
-            () => {
-              clearBattleState();
-              setScreen('loot');
-            },
-          );
-        } else {
-          setRecruitTitle('关底凯旋 · 招募伙伴加入冒险');
-          setRecruitChoices(rollRecruitPool(advancedRun, 3));
-          withStageWipe(
-            {
-              mode: 'battle_exit',
-              title: 'BOSS CLEARED',
-              subtitle: `迈向 ${nextActCfg.title}`,
-              accent: '#ffe15a',
-            },
-            () => {
-              clearBattleState();
-              setScreen('recruit');
-            },
-          );
-        }
+        }, waitMs);
         return;
       }
 
-      updateRun(updatedRun);
-      setRescueMessage(rescueText);
+      const nextAct = (updatedRun.act + 1) as 1 | 2 | 3 | 4;
+      const nextActCfg = ACT_MAP[nextAct];
+      const nextForecast = ACT_FORECASTS[(updatedRun.seed + nextAct) % ACT_FORECASTS.length];
+      const activeOrder = [...updatedRun.activeOrder];
+      const benchOrder = [...updatedRun.benchOrder];
+      while (activeOrder.length < nextActCfg.activeCap && benchOrder.length > 0) {
+        activeOrder.push(benchOrder.shift()!);
+      }
+      const advancedBase: RunState = {
+        ...updatedRun,
+        act: nextAct,
+        activeOrder,
+        benchOrder,
+        forecastId: nextForecast.id,
+        map: generateActMap(nextAct, updatedRun.seed),
+      };
 
-      if (resolvedBattle.isElite) {
-        const eliteRelics = RELICS.filter(
-          (r) => !updatedRun.relicIds.includes(r.id) && r.rarity !== 'starter',
-        )
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 3)
-          .map((r) => r.id);
-        const upgradeable = Object.values(updatedRun.roster).filter((e) => e.stars < 3);
-        const trainingChance = rescueEnemy ? 0.6 : 0.28;
-        const trainingCamp =
-          upgradeable.length > 0 && Math.random() < trainingChance
-            ? IDOL_MAP[upgradeable[Math.floor(Math.random() * upgradeable.length)].id].camp
-            : undefined;
-        setLootState({
+      const rareUnowned = RELICS.filter(
+        (r) => !advancedBase.relicIds.includes(r.id) && r.rarity === 'rare',
+      ).sort(() => Math.random() - 0.5);
+      const otherUnowned = RELICS.filter(
+        (r) => !advancedBase.relicIds.includes(r.id) && r.rarity !== 'rare' && r.rarity !== 'starter',
+      ).sort(() => Math.random() - 0.5);
+      const bossRelics = [...rareUnowned, ...otherUnowned].slice(0, 3).map((r) => r.id);
+
+      const pendingEncounter: Extract<PendingEncounter, { kind: 'loot' | 'recruit' }> =
+        bossRelics.length > 0
+          ? {
+              kind: 'loot',
+              source: 'boss',
+              relics: bossRelics,
+              cards: [],
+              pendingBossAdvance: true,
+              rescueMessage: rescueText,
+            }
+          : {
+              kind: 'recruit',
+              title: '关底凯旋 · 招募伙伴加入冒险',
+              choices: rollRecruitPool(advancedBase, 3),
+              pendingBossAdvance: true,
+              rescueMessage: rescueText,
+            };
+
+      commitVictory(advancedBase, pendingEncounter, {
+        title: 'BOSS CLEARED',
+        subtitle: `迈向 ${nextActCfg.title}`,
+        accent: '#ffe15a',
+      });
+      return;
+    }
+
+    if (resolvedBattle.isElite) {
+      const eliteRelics = RELICS.filter(
+        (r) => !updatedRun.relicIds.includes(r.id) && r.rarity !== 'starter',
+      )
+        .sort(() => Math.random() - 0.5)
+        .slice(0, 3)
+        .map((r) => r.id);
+      const upgradeable = Object.values(updatedRun.roster).filter((e) => e.stars < 3);
+      const trainingChance = rescueEnemy ? 0.6 : 0.28;
+      const trainingCamp =
+        upgradeable.length > 0 && Math.random() < trainingChance
+          ? IDOL_MAP[upgradeable[Math.floor(Math.random() * upgradeable.length)].id].camp
+          : undefined;
+      commitVictory(
+        updatedRun,
+        {
+          kind: 'loot',
           source: 'elite',
           relics: eliteRelics,
           cards: [],
           trainingCamp,
-        });
-        withStageWipe(
-          {
-            mode: 'battle_exit',
-            title: 'STAGE CLEAR',
-            subtitle: '强敌讨伐完成',
-            accent: '#c084fc',
-          },
-          () => {
-            clearBattleState();
-            setScreen('loot');
-          },
-        );
-        return;
-      }
-
-      // Normal encounter: 62% chance intermission recruit, 38% tactical card 2-pick-1
-      if (Math.random() < 0.62) {
-        setRecruitTitle('幕间偶遇 · 走散伙伴加入');
-        setRecruitChoices(rollRecruitPool(updatedRun, 3));
-        withStageWipe(
-          {
-            mode: 'battle_exit',
-            title: 'STAGE CLEAR',
-            subtitle: '幕间偶遇 · 伙伴集结',
-            accent: '#ffe15a',
-          },
-          () => {
-            clearBattleState();
-            setScreen('recruit');
-          },
-        );
-      } else {
-        const cardChoices = [...TACTICAL_CARDS]
-          .sort(() => Math.random() - 0.5)
-          .slice(0, 2)
-          .map((c) => c.id);
-        setLootState({
-          source: 'mob',
-          relics: [],
-          cards: cardChoices,
-        });
-        withStageWipe(
-          {
-            mode: 'battle_exit',
-            title: 'STAGE CLEAR',
-            subtitle: '获得战术补给',
-            accent: '#ffe15a',
-          },
-          () => {
-            clearBattleState();
-            setScreen('loot');
-          },
-        );
-      }
-    } else if (resolvedBattle.status === 'defeat') {
-      clearActiveRun();
-      setSavedRunPreview(null);
-      updateMeta((m) => settleRunToMeta(m, currentRun, { isVictory: false, battle: resolvedBattle }));
-      withStageWipe(
-        {
-          mode: 'battle_exit',
-          title: 'STAGE PAUSED',
-          subtitle: '返回剧场休整',
-          accent: '#fb7185',
+          trainingUsed: false,
+          rescueMessage: rescueText,
         },
-        () => {
-          clearBattleState();
-          setScreen('run_defeat');
+        {
+          title: 'STAGE CLEAR',
+          subtitle: '强敌讨伐完成',
+          accent: '#c084fc',
         },
       );
+      return;
     }
+
+    // Normal encounter: 62% chance intermission recruit, 38% tactical card 2-pick-1
+    const pendingEncounter: Extract<PendingEncounter, { kind: 'loot' | 'recruit' }> =
+      Math.random() < 0.62
+        ? {
+            kind: 'recruit',
+            title: '幕间偶遇 · 走散伙伴加入',
+            choices: rollRecruitPool(updatedRun, 3),
+            rescueMessage: rescueText,
+          }
+        : {
+            kind: 'loot',
+            source: 'mob',
+            relics: [],
+            cards: [...TACTICAL_CARDS]
+              .sort(() => Math.random() - 0.5)
+              .slice(0, 2)
+              .map((c) => c.id),
+            rescueMessage: rescueText,
+          };
+    commitVictory(updatedRun, pendingEncounter, {
+      title: 'STAGE CLEAR',
+      subtitle: pendingEncounter.kind === 'recruit' ? '幕间偶遇 · 伙伴集结' : '获得战术补给',
+      accent: '#ffe15a',
+    });
+  };
+
+  const finalizeDefeat = (resolvedBattle: BattleState) => {
+    const currentRun = runRef.current;
+    if (!currentRun) return;
+    clearActiveRun();
+    setSavedRunPreview(null);
+    updateMeta((m) => settleRunToMeta(m, currentRun, { isVictory: false, battle: resolvedBattle }));
+    setVictoryRescueMessage(null);
+    withStageWipe(
+      {
+        mode: 'battle_exit',
+        title: 'STAGE PAUSED',
+        subtitle: '返回剧场休整',
+        accent: '#fb7185',
+      },
+      () => {
+        clearBattleState();
+        setScreen('run_defeat');
+      },
+    );
   };
 
   const handleBattleUpdate = (nextBattle: BattleState) => {
@@ -1122,13 +1116,11 @@ export function App() {
         0,
       );
       const waitMs = Math.round((1300 + maxGroup * 620) / speed);
-      setBattlePhase('victory_wait');
-      setBattleBanner('★ 战斗胜利！ ★');
-      schedule(() => finalizeVictoryOrDefeat(nextBattle), waitMs);
+      handleBattleVictory(nextBattle, waitMs);
     } else if (nextBattle.status === 'defeat') {
       setBattlePhase('victory_wait');
       setBattleBanner('全员体力耗尽…');
-      schedule(() => finalizeVictoryOrDefeat(nextBattle), Math.round(1050 / speed));
+      schedule(() => finalizeDefeat(nextBattle), Math.round(1050 / speed));
     }
   };
 
@@ -1155,9 +1147,7 @@ export function App() {
       const afterBurst = usePersonalBurst(cur, idolId);
       setBattle(afterBurst);
       if (afterBurst.status === 'victory') {
-        setBattlePhase('victory_wait');
-        setBattleBanner('★ 战斗胜利！ ★');
-        schedule(() => finalizeVictoryOrDefeat(afterBurst), Math.round(1350 / speed));
+        handleBattleVictory(afterBurst, Math.round(1350 / speed));
       } else {
         setBattlePhase('player');
       }
@@ -1212,9 +1202,7 @@ export function App() {
       const afterUlt = useUnitUltimate(cur, unitId);
       setBattle(afterUlt);
       if (afterUlt.status === 'victory') {
-        setBattlePhase('victory_wait');
-        setBattleBanner('★ 战斗胜利！ ★');
-        schedule(() => finalizeVictoryOrDefeat(afterUlt), Math.round(1450 / speed));
+        handleBattleVictory(afterUlt, Math.round(1450 / speed));
       } else {
         setBattlePhase('player');
       }
@@ -1301,15 +1289,13 @@ export function App() {
       if (afterStep.status === 'victory') {
         clearScheduledTimers();
         setStageAlertCutIn(null);
-        setBattlePhase('victory_wait');
-        setBattleBanner('★ 战斗胜利！ ★');
-        schedule(() => finalizeVictoryOrDefeat(afterStep), Math.round((1300 + maxDelayGroup * 620) / speed));
+        handleBattleVictory(afterStep, Math.round((1300 + maxDelayGroup * 620) / speed));
       } else if (afterStep.status === 'defeat') {
         clearScheduledTimers();
         setStageAlertCutIn(null);
         setBattlePhase('victory_wait');
         setBattleBanner('全员体力耗尽…');
-        schedule(() => finalizeVictoryOrDefeat(afterStep), Math.round(1050 / speed));
+        schedule(() => finalizeDefeat(afterStep), Math.round(1050 / speed));
       } else {
         schedule(() => runStep(pos + 1), extraPauseMs);
       }
@@ -1365,7 +1351,11 @@ export function App() {
   const hasRushContract = Boolean(run && run.relicIds.includes('takagi_rush_contract'));
   const priceMult = (hasKonomiDiscount ? 0.85 : 1.0) * (hasRushContract ? 0.7 : 1.0);
 
-  const returnToMapFromRecruit = (nextRun: RunState) => {
+  const returnToMapFromRecruit = (nextRun: RunState, isActAdvance = false) => {
+    if (!isActAdvance) {
+      setScreen('map');
+      return;
+    }
     const actStoryKey = `act_${nextRun.act}_intro` as StorySceneKey;
     const isEnteringNewAct = !(nextRun.seenStoryIds ?? []).includes(actStoryKey);
     playStoryIfNew(nextRun, actStoryKey, (rAfter) => {
@@ -1374,6 +1364,26 @@ export function App() {
         triggerActTransitionIfNew(rAfter);
       }
     });
+  };
+
+  const completeLoot = (nextRun: RunState) => {
+    setPendingLootCardReplace(null);
+    if (activeLoot?.pendingBossAdvance) {
+      updateRun({
+        ...nextRun,
+        pendingEncounter: {
+          kind: 'recruit',
+          title: '关底凯旋 · 招募伙伴加入冒险',
+          choices: rollRecruitPool(nextRun, 3),
+          pendingBossAdvance: true,
+          rescueMessage: activeLoot.rescueMessage,
+        },
+      });
+      setScreen('recruit');
+      return;
+    }
+    updateRun({ ...nextRun, pendingEncounter: undefined });
+    setScreen('map');
   };
 
   const sharedOwnedIds: Set<IdolId> | undefined =
@@ -2808,7 +2818,7 @@ export function App() {
       )}
 
       {/* ================= BATTLE LOOT SCREEN (MOB CARDS / ELITE & BOSS RELICS) ================= */}
-      {screen === 'loot' && run && lootState && (
+      {screen === 'loot' && run && activeLoot && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
             <RunStatusStrip
@@ -2820,9 +2830,9 @@ export function App() {
             <div className="section-heading">
               <div className="heading-title">
                 <span>
-                  {lootState.source === 'boss'
+                  {activeLoot.source === 'boss'
                     ? '👑 守关头目秘宝：选择 1 件稀有遗物'
-                    : lootState.source === 'elite'
+                    : activeLoot.source === 'elite'
                       ? '💀 强敌战利品：选择 1 件剧场遗物'
                       : '🎁 战斗补给：选择 1 张战术锦囊'}
                 </span>
@@ -2831,14 +2841,14 @@ export function App() {
                 <span className="pixel-tag tag-gold">{run.funds}G</span>
               </div>
             </div>
-            {rescueMessage && (
+            {activeLoot.rescueMessage && (
               <div className="surface-callout-warm">
-                <strong>【剧本清醒】</strong>{rescueMessage}
+                <strong>【剧本清醒】</strong>{activeLoot.rescueMessage}
               </div>
             )}
 
             {/* Elite optional Master Training bonus */}
-            {lootState.source === 'elite' && lootState.trainingCamp && !lootState.trainingUsed && (
+            {activeLoot.source === 'elite' && activeLoot.trainingCamp && !activeLoot.trainingUsed && (
               <div
                 className="surface-callout-warm"
                 style={{
@@ -2851,14 +2861,14 @@ export function App() {
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                   <SpriteImg
-                    sprite={getTrainingAsset(lootState.trainingCamp)}
-                    alt={lootState.trainingCamp}
+                    sprite={getTrainingAsset(activeLoot.trainingCamp)}
+                    alt={activeLoot.trainingCamp}
                     className="item-icon-frame"
                     style={{ width: 34, height: 34, padding: 2 }}
                   />
                   <div>
                     <strong>
-                      ★ 战后特训：{CAMP_SYNERGIES.find((c) => c.camp === lootState.trainingCamp)?.label} 大师特训
+                      ★ 战后特训：{CAMP_SYNERGIES.find((c) => c.camp === activeLoot.trainingCamp)?.label} 大师特训
                     </strong>
                     <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
                       免费为队内 1 名该阵营未满星成员升 1 星
@@ -2871,9 +2881,9 @@ export function App() {
                   onClick={() =>
                     setMasterTrainingModal({
                       mode: 'elite',
-                      camp: lootState.trainingCamp,
+                      camp: activeLoot.trainingCamp,
                       cost: 0,
-                      title: `${CAMP_SYNERGIES.find((c) => c.camp === lootState.trainingCamp)?.label} 战后免费特训`,
+                      title: `${CAMP_SYNERGIES.find((c) => c.camp === activeLoot.trainingCamp)?.label} 战后免费特训`,
                     })
                   }
                 >
@@ -2883,9 +2893,9 @@ export function App() {
             )}
 
             {/* Relic 3-pick-1 (Elite / Boss) */}
-            {lootState.relics.length > 0 && (
+            {activeLoot.relics.length > 0 && (
               <div className="choice-grid-3 recruit-grid">
-                {lootState.relics.map((rid) => {
+                {activeLoot.relics.map((rid) => {
                   const rel = RELIC_MAP[rid];
                   if (!rel) return null;
                   return (
@@ -2912,19 +2922,7 @@ export function App() {
                         type="button"
                         className="pixel-btn pixel-btn-primary"
                         style={{ fontSize: 12 }}
-                        onClick={() => {
-                          const nextRun = applyRelicAcquisitionToRun(run, rid);
-                          updateRun(nextRun);
-                          if (lootState.pendingBossAdvance) {
-                            setLootState(null);
-                            setRecruitTitle('关底凯旋 · 招募伙伴加入冒险');
-                            setRecruitChoices(rollRecruitPool(nextRun, 3));
-                            setScreen('recruit');
-                          } else {
-                            setLootState(null);
-                            setScreen('map');
-                          }
-                        }}
+                        onClick={() => completeLoot(applyRelicAcquisitionToRun(run, rid))}
                       >
                         收下遗物
                       </button>
@@ -2935,9 +2933,9 @@ export function App() {
             )}
 
             {/* Mob Tactical Card 2-pick-1 */}
-            {lootState.source === 'mob' && !lootState.pendingCardToReplace && (
+            {activeLoot.source === 'mob' && !pendingLootCardReplace && (
               <div className="choice-grid-3 recruit-grid">
-                {lootState.cards.map((cid) => {
+                {activeLoot.cards.map((cid) => {
                   const card = CARD_MAP[cid];
                   if (!card) return null;
                   return (
@@ -2965,11 +2963,9 @@ export function App() {
                         style={{ fontSize: 12 }}
                         onClick={() => {
                           if (run.pocketCards.length < MAX_POCKET_CARDS) {
-                            updateRun(withPocketCard(run, cid));
-                            setLootState(null);
-                            setScreen('map');
+                            completeLoot(withPocketCard(run, cid));
                           } else {
-                            setLootState((ls) => (ls ? { ...ls, pendingCardToReplace: cid } : ls));
+                            setPendingLootCardReplace(cid);
                           }
                         }}
                       >
@@ -2982,23 +2978,19 @@ export function App() {
             )}
 
             {/* Pocket card replacement picker when already at 3/3 */}
-            {lootState.pendingCardToReplace && (
+            {pendingLootCardReplace && (
               <div className="surface-callout-warm" style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 <strong>
-                  锦囊行囊已满 ({MAX_POCKET_CARDS}/{MAX_POCKET_CARDS})：选择要替换掉的旧锦囊，放入「{CARD_MAP[lootState.pendingCardToReplace]?.name}」
+                  锦囊行囊已满 ({MAX_POCKET_CARDS}/{MAX_POCKET_CARDS})：选择要替换掉的旧锦囊，放入「{CARD_MAP[pendingLootCardReplace]?.name}」
                 </strong>
                 {renderPocketReplaceList(run.pocketCards, (idx) => {
-                  updateRun(withPocketCard(run, lootState.pendingCardToReplace!, idx));
-                  setLootState(null);
-                  setScreen('map');
+                  completeLoot(withPocketCard(run, pendingLootCardReplace, idx));
                 })}
                 <button
                   type="button"
                   className="pixel-btn btn-sm"
                   style={{ alignSelf: 'flex-start' }}
-                  onClick={() =>
-                    setLootState((ls) => (ls ? { ...ls, pendingCardToReplace: undefined } : ls))
-                  }
+                  onClick={() => setPendingLootCardReplace(null)}
                 >
                   ← 返回重选其他战利品
                 </button>
@@ -3009,28 +3001,18 @@ export function App() {
               type="button"
               className="pixel-btn"
               onClick={() => {
-                const bonusGold = lootState.source === 'mob' ? 20 : 45;
-                const nextRun = { ...run, funds: run.funds + bonusGold };
-                updateRun(nextRun);
-                if (lootState.pendingBossAdvance) {
-                  setLootState(null);
-                  setRecruitTitle('关底凯旋 · 招募伙伴加入冒险');
-                  setRecruitChoices(rollRecruitPool(nextRun, 3));
-                  setScreen('recruit');
-                } else {
-                  setLootState(null);
-                  setScreen('map');
-                }
+                const bonusGold = activeLoot.source === 'mob' ? 20 : 45;
+                completeLoot({ ...run, funds: run.funds + bonusGold });
               }}
             >
-              跳过并领取 +{lootState.source === 'mob' ? 20 : 45} 金币继续前进
+              跳过并领取 +{activeLoot.source === 'mob' ? 20 : 45} 金币继续前进
             </button>
           </div>
         </main>
       )}
 
       {/* ================= RECRUIT SCREEN (NO FORMATION EDIT BUTTON, NO PLACEMENT TOAST) ================= */}
-      {screen === 'recruit' && run && (
+      {screen === 'recruit' && run && activeRecruit && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
             <RunStatusStrip
@@ -3041,19 +3023,19 @@ export function App() {
             />
             <div className="section-heading">
               <div className="heading-title">
-                <span>{recruitTitle}</span>
+                <span>{activeRecruit.title}</span>
               </div>
               <div className="heading-actions">
                 <span className="pixel-tag tag-gold">{run.funds}G</span>
               </div>
             </div>
-            {rescueMessage && (
+            {activeRecruit.rescueMessage && (
               <div className="surface-callout-warm">
-                <strong>【剧本清醒】</strong>{rescueMessage}
+                <strong>【剧本清醒】</strong>{activeRecruit.rescueMessage}
               </div>
             )}
             <div className="choice-grid-3 recruit-grid">
-              {recruitChoices.map((id) => {
+              {activeRecruit.choices.map((id) => {
                 const cfg = IDOL_MAP[id];
                 const campColor = CAMP_BORDER_LIGHT[cfg.camp];
                 const existing = run.roster[id];
@@ -3104,9 +3086,9 @@ export function App() {
                       className="pixel-btn pixel-btn-primary"
                       style={{ fontSize: 11, padding: '4px 10px', marginTop: 2 }}
                       onClick={() => {
-                        const nextRun = addIdolToRun(run, id);
+                        const nextRun = { ...addIdolToRun(run, id), pendingEncounter: undefined };
                         updateRun(nextRun);
-                        returnToMapFromRecruit(nextRun);
+                        returnToMapFromRecruit(nextRun, Boolean(activeRecruit.pendingBossAdvance));
                       }}
                     >
                       招募
@@ -3119,9 +3101,9 @@ export function App() {
               type="button"
               className="pixel-btn"
               onClick={() => {
-                const nextRun = { ...run, funds: run.funds + 25 };
+                const nextRun = { ...run, funds: run.funds + 25, pendingEncounter: undefined };
                 updateRun(nextRun);
-                returnToMapFromRecruit(nextRun);
+                returnToMapFromRecruit(nextRun, Boolean(activeRecruit.pendingBossAdvance));
               }}
             >
               暂不招募，领取 +25 金币返回地图
@@ -3131,7 +3113,7 @@ export function App() {
       )}
 
       {/* ================= CAMPFIRE TEA PARTY ================= */}
-      {screen === 'campfire' && run && (
+      {screen === 'campfire' && run && activeEncounter?.kind === 'campfire' && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
             <RunStatusStrip
@@ -3161,7 +3143,7 @@ export function App() {
                     const e = nextRoster[id];
                     nextRoster[id] = { ...e, hp: Math.min(e.maxHp, e.hp + Math.round(e.maxHp * pct)) };
                   }
-                  updateRun({ ...run, roster: nextRoster });
+                  updateRun({ ...run, roster: nextRoster, pendingEncounter: undefined });
                   setScreen('map');
                 }}
               >
@@ -3187,7 +3169,7 @@ export function App() {
                       hp: Math.min(newMax, e.hp + delta),
                     };
                   }
-                  updateRun({ ...run, roster: nextRoster });
+                  updateRun({ ...run, roster: nextRoster, pendingEncounter: undefined });
                   setScreen('map');
                 }}
               >
@@ -3196,7 +3178,7 @@ export function App() {
                   全员永久基础攻击 +3、最大生命 +14。
                 </div>
               </button>
-              {campfireTraining.available && !campfireTraining.used && (
+              {activeEncounter.trainingAvailable && (
                 <button
                   type="button"
                   className="pixel-btn choice-block-btn"
@@ -3236,7 +3218,7 @@ export function App() {
       )}
 
       {/* ================= ENRICHED MISAKI SHOP ================= */}
-      {screen === 'shop' && run && (
+      {screen === 'shop' && run && activeShop && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
             <RunStatusStrip
@@ -3259,21 +3241,23 @@ export function App() {
                 <button
                   type="button"
                   className="pixel-btn btn-sm"
-                  disabled={run.funds < Math.round((30 + shopItems.refreshCount * 25) * priceMult)}
+                  disabled={run.funds < Math.round((30 + activeShop.refreshCount * 25) * priceMult)}
                   onClick={() => {
-                    const cost = Math.round((30 + shopItems.refreshCount * 25) * priceMult);
+                    const cost = Math.round((30 + activeShop.refreshCount * 25) * priceMult);
                     const next = spendGold(run, cost);
-                    updateRun(next);
-                    rollShopInventory(next, shopItems.refreshCount + 1);
+                    updateRun({
+                      ...next,
+                      pendingEncounter: buildShopEncounter(next, activeShop.refreshCount + 1),
+                    });
                   }}
                 >
-                  刷新 ({Math.round((30 + shopItems.refreshCount * 25) * priceMult)}G)
+                  刷新 ({Math.round((30 + activeShop.refreshCount * 25) * priceMult)}G)
                 </button>
               </div>
             </div>
 
             <div className="choice-grid-3 shop-grid">
-              {shopItems.recruits.map((rid) => {
+              {activeShop.recruits.map((rid) => {
                 const cfg = IDOL_MAP[rid];
                 const campColor = CAMP_BORDER_LIGHT[cfg.camp];
                 const existing = run.roster[rid];
@@ -3309,8 +3293,13 @@ export function App() {
                       disabled={run.funds < cost}
                       onClick={() => {
                         const next = addIdolToRun(spendGold(run, cost), rid);
-                        updateRun(next);
-                        setShopItems((s) => ({ ...s, recruits: s.recruits.filter((x) => x !== rid) }));
+                        updateRun({
+                          ...next,
+                          pendingEncounter: {
+                            ...activeShop,
+                            recruits: activeShop.recruits.filter((x) => x !== rid),
+                          },
+                        });
                       }}
                     >
                       {cost}G
@@ -3319,7 +3308,7 @@ export function App() {
                 );
               })}
 
-              {shopItems.trainings.map((camp) => {
+              {activeShop.trainings.map((camp) => {
                 const campMeta = CAMP_SYNERGIES.find((c) => c.camp === camp)!;
                 const cost = Math.round(95 * priceMult);
                 const eligible = (Object.keys(run.roster) as IdolId[]).filter(
@@ -3363,7 +3352,7 @@ export function App() {
                 );
               })}
 
-              {shopItems.relics.map((relId) => {
+              {activeShop.relics.map((relId) => {
                 const rel = RELIC_MAP[relId];
                 const cost = Math.round(rel.shopPrice * priceMult);
                 return (
@@ -3392,8 +3381,13 @@ export function App() {
                       disabled={run.funds < cost}
                       onClick={() => {
                         const withRelic = applyRelicAcquisitionToRun(spendGold(run, cost), rel.id);
-                        updateRun(withRelic);
-                        setShopItems((s) => ({ ...s, relics: s.relics.filter((x) => x !== relId) }));
+                        updateRun({
+                          ...withRelic,
+                          pendingEncounter: {
+                            ...activeShop,
+                            relics: activeShop.relics.filter((x) => x !== relId),
+                          },
+                        });
                       }}
                     >
                       {cost}G
@@ -3402,7 +3396,7 @@ export function App() {
                 );
               })}
 
-              {shopItems.cards.map((cid, idx) => {
+              {activeShop.cards.map((cid, idx) => {
                 const card = CARD_MAP[cid];
                 const cost = Math.round(card.shopPrice * priceMult);
                 return (
@@ -3434,11 +3428,14 @@ export function App() {
                           setPendingShopCardPurchase({ cardId: card.id, shopIdx: idx, cost });
                           return;
                         }
-                        updateRun(withPocketCard(spendGold(run, cost), card.id));
-                        setShopItems((s) => ({
-                          ...s,
-                          cards: s.cards.filter((_, i) => i !== idx),
-                        }));
+                        const next = withPocketCard(spendGold(run, cost), card.id);
+                        updateRun({
+                          ...next,
+                          pendingEncounter: {
+                            ...activeShop,
+                            cards: activeShop.cards.filter((_, i) => i !== idx),
+                          },
+                        });
                       }}
                     >
                       {cost}G
@@ -3453,7 +3450,7 @@ export function App() {
                 type="button"
                 className="pixel-btn"
                 style={{ fontSize: 12 }}
-                disabled={shopItems.restUsed || run.funds < Math.round(55 * priceMult)}
+                disabled={activeShop.restUsed || run.funds < Math.round(55 * priceMult)}
                 onClick={() => {
                   const cost = Math.round(55 * priceMult);
                   const nextRoster = { ...run.roster };
@@ -3461,13 +3458,23 @@ export function App() {
                     const e = nextRoster[id];
                     nextRoster[id] = { ...e, hp: Math.min(e.maxHp, e.hp + Math.round(e.maxHp * 0.4)) };
                   }
-                  updateRun({ ...spendGold(run, cost), roster: nextRoster });
-                  setShopItems((s) => ({ ...s, restUsed: true }));
+                  updateRun({
+                    ...spendGold(run, cost),
+                    roster: nextRoster,
+                    pendingEncounter: { ...activeShop, restUsed: true },
+                  });
                 }}
               >
                 ☕ 全员回血 40% ({Math.round(55 * priceMult)}G)
               </button>
-              <button type="button" className="pixel-btn pixel-btn-primary" onClick={() => setScreen('map')}>
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-primary"
+                onClick={() => {
+                  updateRun({ ...run, pendingEncounter: undefined });
+                  setScreen('map');
+                }}
+              >
                 离开工坊 ▶
               </button>
             </div>
@@ -3476,7 +3483,7 @@ export function App() {
       )}
 
       {/* ================= THEATER EVENT ================= */}
-      {screen === 'event' && run && currentEvent && (
+      {screen === 'event' && run && activeEventState && currentEvent && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
             <RunStatusStrip
@@ -3504,7 +3511,7 @@ export function App() {
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45 }}>{currentEvent.dialogue}</p>
             </div>
 
-            {!eventOutcome ? (
+            {!activeEventState.outcome ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
                 {currentEvent.choices.map((ch) => {
                   const needs40 = ch.effectKey === 'pay_40_full_heal_atk_3' && run.funds < 40;
@@ -3683,8 +3690,14 @@ export function App() {
                       grantRandomRelic();
                     }
 
-                    updateRun(nextRun);
-                    setEventOutcome(outcome);
+                    updateRun({
+                      ...nextRun,
+                      pendingEncounter: {
+                        kind: 'event',
+                        eventId: currentEvent.id,
+                        outcome,
+                      },
+                    });
                   };
 
                   return (
@@ -3723,9 +3736,9 @@ export function App() {
             ) : (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div className="surface-callout-warm" style={{ padding: 12, fontSize: 13 }}>
-                  <div>结果：{eventOutcome.text}</div>
+                  <div>结果：{activeEventState.outcome.text}</div>
 
-                  {eventOutcome.relicId && RELIC_MAP[eventOutcome.relicId] && (
+                  {activeEventState.outcome.relicId && RELIC_MAP[activeEventState.outcome.relicId] && (
                     <div
                       className="detail-skill-card"
                       style={{
@@ -3738,28 +3751,28 @@ export function App() {
                       <button
                         type="button"
                         className="icon-inspect-btn"
-                        onClick={() => setInspectRelicId(eventOutcome.relicId!)}
-                        aria-label={`查看 ${RELIC_MAP[eventOutcome.relicId].name} 详情`}
+                        onClick={() => setInspectRelicId(activeEventState.outcome!.relicId!)}
+                        aria-label={`查看 ${RELIC_MAP[activeEventState.outcome.relicId].name} 详情`}
                       >
                         <SpriteImg
-                          sprite={getRelicAsset(eventOutcome.relicId)}
-                          alt={RELIC_MAP[eventOutcome.relicId].name}
+                          sprite={getRelicAsset(activeEventState.outcome.relicId)}
+                          alt={RELIC_MAP[activeEventState.outcome.relicId].name}
                           className="item-icon-frame"
                           style={{ width: 40, height: 40, padding: 3 }}
                         />
                       </button>
                       <div>
-                        <strong>获得遗物：{RELIC_MAP[eventOutcome.relicId].name}</strong>
+                        <strong>获得遗物：{RELIC_MAP[activeEventState.outcome.relicId].name}</strong>
                         <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                          <KeywordText text={RELIC_MAP[eventOutcome.relicId].summary} />
+                          <KeywordText text={RELIC_MAP[activeEventState.outcome.relicId].summary} />
                         </div>
                       </div>
                     </div>
                   )}
 
-                  {eventOutcome.cardIds && eventOutcome.cardIds.length > 0 && (
+                  {activeEventState.outcome.cardIds && activeEventState.outcome.cardIds.length > 0 && (
                     <div style={{ marginTop: 8, display: 'flex', flexDirection: 'column', gap: 6 }}>
-                      {eventOutcome.cardIds.map((cid, i) => (
+                      {activeEventState.outcome.cardIds.map((cid, i) => (
                         <div
                           key={`${cid}_${i}`}
                           className="detail-skill-card"
@@ -3793,34 +3806,41 @@ export function App() {
                     </div>
                   )}
 
-                  {eventOutcome.upgradedIdolId && (
+                  {activeEventState.outcome.upgradedIdolId && (
                     <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
                       <button
                         type="button"
                         className="icon-inspect-btn"
                         onClick={() =>
                           setInspectIdol({
-                            id: eventOutcome.upgradedIdolId!,
-                            stars: run.roster[eventOutcome.upgradedIdolId!]?.stars ?? 1,
+                            id: activeEventState.outcome!.upgradedIdolId!,
+                            stars: run.roster[activeEventState.outcome!.upgradedIdolId!]?.stars ?? 1,
                           })
                         }
-                        aria-label={`查看 ${IDOL_MAP[eventOutcome.upgradedIdolId].name} 详情`}
+                        aria-label={`查看 ${IDOL_MAP[activeEventState.outcome.upgradedIdolId].name} 详情`}
                       >
                         <SpriteImg
-                          sprite={getIdolAssets(eventOutcome.upgradedIdolId).portrait}
-                          alt={IDOL_MAP[eventOutcome.upgradedIdolId].name}
+                          sprite={getIdolAssets(activeEventState.outcome.upgradedIdolId).portrait}
+                          alt={IDOL_MAP[activeEventState.outcome.upgradedIdolId].name}
                           className="item-icon-frame"
                           style={{ width: 40, height: 40 }}
                         />
                       </button>
                       <strong>
-                        {IDOL_MAP[eventOutcome.upgradedIdolId].name} 当前星级：★
-                        {run.roster[eventOutcome.upgradedIdolId]?.stars}
+                        {IDOL_MAP[activeEventState.outcome.upgradedIdolId].name} 当前星级：★
+                        {run.roster[activeEventState.outcome.upgradedIdolId]?.stars}
                       </strong>
                     </div>
                   )}
                 </div>
-                <button type="button" className="pixel-btn pixel-btn-primary" onClick={() => setScreen('map')}>
+                <button
+                  type="button"
+                  className="pixel-btn pixel-btn-primary"
+                  onClick={() => {
+                    updateRun({ ...run, pendingEncounter: undefined });
+                    setScreen('map');
+                  }}
+                >
                   继续前进 ▶
                 </button>
               </div>
@@ -3834,7 +3854,7 @@ export function App() {
         <RunSummaryView
           run={run}
           isVictory={screen === 'run_victory'}
-          rescueMessage={rescueMessage}
+          rescueMessage={victoryRescueMessage}
           onInspectIdol={(id) => setInspectIdol({ id, stars: run.roster[id]?.stars ?? 1 })}
           onInspectRelic={(rid) => setInspectRelicId(rid)}
           onInspectUnit={(u) => setInspectUnit(u)}
@@ -3857,18 +3877,23 @@ export function App() {
           onConfirm={(idolId) => {
             const paid = masterTrainingModal.cost > 0 ? spendGold(run, masterTrainingModal.cost) : run;
             const upgraded = grantStarUpToIdol(paid, idolId);
-            updateRun(upgraded);
-            if (masterTrainingModal.mode === 'shop' && masterTrainingModal.camp) {
-              setShopItems((s) => ({
-                ...s,
-                trainings: s.trainings.filter((t) => t !== masterTrainingModal.camp),
-              }));
+            if (masterTrainingModal.mode === 'shop' && masterTrainingModal.camp && activeShop) {
+              updateRun({
+                ...upgraded,
+                pendingEncounter: {
+                  ...activeShop,
+                  trainings: activeShop.trainings.filter((t) => t !== masterTrainingModal.camp),
+                },
+              });
               setMasterTrainingModal(null);
-            } else if (masterTrainingModal.mode === 'elite') {
-              setLootState((ls) => (ls ? { ...ls, trainingUsed: true } : ls));
+            } else if (masterTrainingModal.mode === 'elite' && activeLoot) {
+              updateRun({
+                ...upgraded,
+                pendingEncounter: { ...activeLoot, trainingUsed: true },
+              });
               setMasterTrainingModal(null);
             } else if (masterTrainingModal.mode === 'campfire') {
-              setCampfireTraining({ available: true, used: true });
+              updateRun({ ...upgraded, pendingEncounter: undefined });
               setMasterTrainingModal(null);
               setScreen('map');
             }
@@ -3878,7 +3903,7 @@ export function App() {
       )}
 
       {/* ================= SHOP CARD FULL REPLACE PRE-PURCHASE MODAL ================= */}
-      {pendingShopCardPurchase && run && (
+      {pendingShopCardPurchase && run && activeShop && (
         <div className="modal-backdrop" onClick={() => setPendingShopCardPurchase(null)}>
           <div className="modal-panel pixel-box" style={{ maxWidth: 480 }} onClick={(e) => e.stopPropagation()}>
             <div className="section-heading">
@@ -3902,11 +3927,14 @@ export function App() {
               run.pocketCards,
               (idx) => {
                 const { cardId, shopIdx, cost } = pendingShopCardPurchase;
-                updateRun(withPocketCard(spendGold(run, cost), cardId, idx));
-                setShopItems((s) => ({
-                  ...s,
-                  cards: s.cards.filter((_, i) => i !== shopIdx),
-                }));
+                const next = withPocketCard(spendGold(run, cost), cardId, idx);
+                updateRun({
+                  ...next,
+                  pendingEncounter: {
+                    ...activeShop,
+                    cards: activeShop.cards.filter((_, i) => i !== shopIdx),
+                  },
+                });
                 setPendingShopCardPurchase(null);
               },
               `（扣除 ${pendingShopCardPurchase.cost}G）`,
@@ -3923,7 +3951,7 @@ export function App() {
       )}
 
       {/* ================= EVENT DUPLICATE RELIC CONFIRM MODAL ================= */}
-      {pendingEventDupConfirm && run && (
+      {pendingEventDupConfirm && run && currentEvent && (
         <div className="modal-backdrop" onClick={() => setPendingEventDupConfirm(null)}>
           <div className="modal-panel pixel-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
             <div className="section-heading">
@@ -3980,8 +4008,14 @@ export function App() {
                     nextRun.funds += 70;
                     outcome.text = '常规遗物已集齐，改为获得 +70G！';
                   }
-                  updateRun(nextRun);
-                  setEventOutcome(outcome);
+                  updateRun({
+                    ...nextRun,
+                    pendingEncounter: {
+                      kind: 'event',
+                      eventId: currentEvent.id,
+                      outcome,
+                    },
+                  });
                 }}
               >
                 确认转换为 +{pendingEventDupConfirm.dupInfo.goldAmount}G
@@ -3992,15 +4026,14 @@ export function App() {
       )}
 
       {/* ================= POCKET CARD OVERFLOW REPLACE MODAL ================= */}
-      {pendingCardReplace && pendingCardReplace.cardIds.length > 0 && run && (() => {
+      {run?.pendingCardReplace && run.pendingCardReplace.cardIds.length > 0 && (() => {
+        const pendingCardReplace = run.pendingCardReplace;
         const currentCardId = pendingCardReplace.cardIds[0];
         const remainingQueue = pendingCardReplace.cardIds.slice(1);
-        const advanceQueue = () =>
-          setPendingCardReplace(
-            remainingQueue.length > 0
-              ? { cardIds: remainingQueue, sourceLabel: pendingCardReplace.sourceLabel }
-              : null,
-          );
+        const nextPendingReplace =
+          remainingQueue.length > 0
+            ? { cardIds: remainingQueue, sourceLabel: pendingCardReplace.sourceLabel }
+            : undefined;
         return (
           <div className="modal-backdrop">
             <div className="modal-panel pixel-box" style={{ maxWidth: 480 }}>
@@ -4023,15 +4056,24 @@ export function App() {
                 选择 1 张现有锦囊替换，或放弃新锦囊折算为 +20G：
               </div>
               {renderPocketReplaceList(run.pocketCards, (idx) => {
-                updateRun(withPocketCard(run, currentCardId, idx));
-                advanceQueue();
+                const nextRun: RunState = {
+                  ...withPocketCard(run, currentCardId, idx),
+                  pendingCardReplace: nextPendingReplace,
+                };
+                updateRun(nextRun);
+                if (battle) {
+                  setBattle({ ...battle, pocketCards: [...nextRun.pocketCards] });
+                }
               })}
               <button
                 type="button"
                 className="pixel-btn pixel-btn-primary"
                 onClick={() => {
-                  updateRun({ ...run, funds: run.funds + 20 });
-                  advanceQueue();
+                  updateRun({
+                    ...run,
+                    funds: run.funds + 20,
+                    pendingCardReplace: nextPendingReplace,
+                  });
                 }}
               >
                 保留现有锦囊，折算为 +20G
@@ -4042,7 +4084,10 @@ export function App() {
       })()}
 
       {/* ================= SUDDEN GOLDEN SURPRISE MODAL ================= */}
-      {pendingSudden && (
+      {screen === 'map' && run && activeEncounter?.kind === 'sudden' && (() => {
+        const suddenBonus = SUDDEN_BONUSES.find((b) => b.id === activeEncounter.bonusId);
+        if (!suddenBonus) return null;
+        return (
         <div className="modal-backdrop">
           <div className="modal-panel pixel-box sudden-modal-panel" style={{ maxWidth: 500, borderColor: 'var(--border-gold)' }}>
             <div className="sudden-cutin-banner">
@@ -4052,44 +4097,44 @@ export function App() {
             </div>
             <div className="section-heading">
               <div className="heading-title">
-                <span>{pendingSudden.bonus.title}</span>
+                <span>{suddenBonus.title}</span>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
               <SpriteImg
-                sprite={getIdolAssets(pendingSudden.bonus.speakerId).portrait}
-                alt={IDOL_MAP[pendingSudden.bonus.speakerId].name}
+                sprite={getIdolAssets(suddenBonus.speakerId).portrait}
+                alt={IDOL_MAP[suddenBonus.speakerId].name}
                 className="item-icon-frame"
                 style={{ width: 64, height: 64, borderColor: 'var(--border-gold)', flexShrink: 0 }}
               />
-              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{pendingSudden.bonus.dialogue}</p>
+              <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{suddenBonus.dialogue}</p>
             </div>
             <div className="surface-callout-warm" style={{ fontSize: 13 }}>
-              <strong>{pendingSudden.bonus.rewardLabel}</strong>
-              {pendingSudden.rolledRelicId && RELIC_MAP[pendingSudden.rolledRelicId] && (
+              <strong>{suddenBonus.rewardLabel}</strong>
+              {activeEncounter.rolledRelicId && RELIC_MAP[activeEncounter.rolledRelicId] && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
                   <button
                     type="button"
                     className="icon-inspect-btn"
-                    onClick={() => setInspectRelicId(pendingSudden.rolledRelicId!)}
-                    aria-label={`查看 ${RELIC_MAP[pendingSudden.rolledRelicId].name} 详情`}
+                    onClick={() => setInspectRelicId(activeEncounter.rolledRelicId!)}
+                    aria-label={`查看 ${RELIC_MAP[activeEncounter.rolledRelicId].name} 详情`}
                   >
                     <SpriteImg
-                      sprite={getRelicAsset(pendingSudden.rolledRelicId)}
-                      alt={RELIC_MAP[pendingSudden.rolledRelicId].name}
+                      sprite={getRelicAsset(activeEncounter.rolledRelicId)}
+                      alt={RELIC_MAP[activeEncounter.rolledRelicId].name}
                       className="item-icon-frame"
                       style={{ width: 38, height: 38, padding: 3 }}
                     />
                   </button>
                   <div>
-                    <strong>{RELIC_MAP[pendingSudden.rolledRelicId].name}</strong>
+                    <strong>{RELIC_MAP[activeEncounter.rolledRelicId].name}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
-                      <KeywordText text={RELIC_MAP[pendingSudden.rolledRelicId].summary} />
+                      <KeywordText text={RELIC_MAP[activeEncounter.rolledRelicId].summary} />
                     </div>
                   </div>
                 </div>
               )}
-              {pendingSudden.bonus.effectKey === 'bonus_relic' && !pendingSudden.rolledRelicId && (
+              {suddenBonus.effectKey === 'bonus_relic' && !activeEncounter.rolledRelicId && (
                 <div style={{ marginTop: 6, fontSize: 12 }}>遗物已集齐，改为发放 +60G！</div>
               )}
             </div>
@@ -4099,11 +4144,12 @@ export function App() {
             </button>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* ================= STORY CUTSCENE OVERLAY ================= */}
       {activeStory && (
-        <StoryOverlay scene={activeStory.scene} onFinish={activeStory.onFinish} />
+        <StoryOverlay key={activeStory.scene.id} scene={activeStory.scene} onFinish={activeStory.onFinish} />
       )}
 
       {/* ================= FORMATION MODAL ================= */}

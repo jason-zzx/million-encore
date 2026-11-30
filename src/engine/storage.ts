@@ -1,3 +1,4 @@
+import { SUDDEN_BONUSES, THEATER_EVENTS } from '../data/events';
 import type { BattleState, IdolId, MetaSaveData, RunState } from '../types/game';
 
 const RUN_STORAGE_KEY = 'million_encore_active_run_v1';
@@ -50,6 +51,8 @@ function hasStorage(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
 }
 
+const VALID_ENCOUNTER_KINDS = new Set(['loot', 'recruit', 'campfire', 'shop', 'event', 'sudden']);
+
 export function loadActiveRun(): RunState | null {
   if (!hasStorage()) return null;
   try {
@@ -76,6 +79,19 @@ export function loadActiveRun(): RunState | null {
     }
     if (!Array.isArray(parsed.pocketCards)) {
       parsed.pocketCards = [];
+    }
+    const enc = parsed.pendingEncounter;
+    const hasValidEncounter =
+      enc &&
+      typeof enc === 'object' &&
+      VALID_ENCOUNTER_KINDS.has(enc.kind) &&
+      (enc.kind !== 'event' || THEATER_EVENTS.some((ev) => ev.id === enc.eventId)) &&
+      (enc.kind !== 'sudden' ||
+        (SUDDEN_BONUSES.some((b) => b.id === enc.bonusId) &&
+          parsed.map.layers.flat().some((n) => n.id === enc.nodeId && !n.cleared)));
+    parsed.pendingEncounter = hasValidEncounter ? enc : undefined;
+    if (!Array.isArray(parsed.pendingCardReplace?.cardIds) || parsed.pendingCardReplace.cardIds.length === 0) {
+      parsed.pendingCardReplace = undefined;
     }
     return parsed;
   } catch {

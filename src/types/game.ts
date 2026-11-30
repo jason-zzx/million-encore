@@ -421,6 +421,56 @@ export interface RunStats {
   ultimatesUsed: number;
 }
 
+export interface EventOutcomeState {
+  text: string;
+  relicId?: string;
+  cardIds?: string[];
+  upgradedIdolId?: IdolId;
+}
+
+export type PendingEncounter =
+  | {
+      kind: 'loot';
+      source: 'mob' | 'elite' | 'boss';
+      relics: string[];
+      cards: string[];
+      trainingCamp?: Camp;
+      trainingUsed?: boolean;
+      pendingBossAdvance?: boolean;
+      rescueMessage?: string;
+    }
+  | {
+      kind: 'recruit';
+      title: string;
+      choices: IdolId[];
+      pendingBossAdvance?: boolean;
+      rescueMessage?: string;
+    }
+  | {
+      kind: 'campfire';
+      trainingAvailable: boolean;
+    }
+  | {
+      kind: 'shop';
+      recruits: IdolId[];
+      trainings: Camp[];
+      relics: string[];
+      cards: string[];
+      restUsed: boolean;
+      refreshCount: number;
+    }
+  | {
+      kind: 'event';
+      eventId: string;
+      outcome?: EventOutcomeState;
+    }
+  | {
+      kind: 'sudden';
+      bonusId: string;
+      nodeId: string;
+      rolledRelicId?: string;
+    };
+
 export interface RunState {
   scenarioId: string;
   difficulty: Difficulty;
@@ -439,6 +489,8 @@ export interface RunState {
   seenCardIds?: string[];
   triggeredUnitIds?: UnitId[];
   defeatedEnemyIds?: EnemyId[];
+  pendingEncounter?: PendingEncounter;
+  pendingCardReplace?: { cardIds: string[]; sourceLabel: string };
   seed: number;
   updatedAt: number;
 }
