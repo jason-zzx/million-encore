@@ -1,0 +1,508 @@
+import { describe, expect, it } from 'vitest';
+import { IDOL_MAP } from '../../data/idols';
+import {
+  applyPostBattleToRoster,
+  applyRelicAcquisitionToRun,
+  beginNextPlayerTurn,
+  computeEffectiveMaxHp,
+  createBattleState,
+  endPlayerTurn,
+  executeEnemyStep,
+  getScaledEnemyPreview,
+  resolveResonanceIfFull,
+  swapActivePositions,
+  swapBenchIdol,
+  useIdolSkill,
+  usePersonalBurst,
+  useTacticalCard,
+  useUnitUltimate,
+} from '../battleEngine';
+import { generateActMap, getReachableNodeIds } from '../mapGenerator';
+import type { IdolId, RunState } from '../../types/game';
+
+function makeTestRun(
+  activeOrder: IdolId[],
+  benchOrder: IdolId[] = [],
+  difficulty: 'normal' | 'million_mix' = 'normal',
+): RunState {
+  const roster = {} as RunState['roster'];
+  for (const id of [...activeOrder, ...benchOrder]) {
+    const base = IDOL_MAP[id].starStats[1];
+    roster[id] = { id, stars: 1, hp: base.hp, maxHp: base.hp, bonusAtk: 0, bonusHp: 0 };
+  }
+  return {
+    scenarioId: 'theater_tour',
+    difficulty,
+    act: 1,
+    funds: 50,
+    roster,
+    activeOrder,
+    benchOrder,
+    relicIds: ['theater_ticket'],
+    pocketCards: ['wild_transpose', 'stamina_candy_pack', 'encore_overdrive'],
+    forecastId: 'forecast_vocal_wind',
+    map: generateActMap(1, 42),
+    stats: {
+      battlesWon: 0,
+      totalTurns: 0,
+      enemiesDefeated: 0,
+      resonancesTriggered: 0,
+      ultimatesUsed: 0,
+    },
+    spentGoldThisRun: 0,
+    seed: 42,
+    updatedAt: Date.now(),
+  };
+}
+
+describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
+  it('generates valid 6-layer strictly planar (zero-crossing) Act maps across 50 seeds', () => {
+    const map = generateActMap(1, 12345);
+    expect(map.layers).toHaveLength(6);
+    expect(map.layers[0]).toHaveLength(1);
+    expect(map.layers[5][0].type).toBe('boss');
+    expect(getReachableNodeIds(map)).toEqual([map.layers[0][0].id]);
+
+    for (let seed = 1; seed <= 50; seed += 1) {
+      for (const act of [1, 2, 3, 4] as const) {
+        const m = generateActMap(act, seed * 97);
+        for (let l = 0; l < m.layers.length - 1; l += 1) {
+          const cur = m.layers[l];
+          const nxt = m.layers[l + 1];
+          const nxtIdxById = new Map(nxt.map((n, idx) => [n.id, idx]));
+          const incoming = new Set<string>();
+
+          let prevMaxTarget = -1;
+          for (const node of cur) {
+            expect(node.nextIds.length).toBeGreaterThanOrEqual(1);
+            const targets = node.nextIds.map((id) => nxtIdxById.get(id)!);
+            for (const tid of node.nextIds) incoming.add(tid);
+            const minT = Math.min(...targets);
+            const maxT = Math.max(...targets);
+            expect(minT).toBeGreaterThanOrEqual(prevMaxTarget);
+            prevMaxTarget = maxT;
+          }
+          expect(incoming.size).toBe(nxt.length);
+        }
+      }
+    }
+  });
+
+  it('deducts AP, applies skill damage, and triggers Vo×3 piercing resonance', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'julia']);
+    let battle = createBattleState(run, ['gyokai_trooper']);
+    const startHp = battle.enemies[0].hp;
+    const startAp = battle.ap;
+
+    battle = useIdolSkill(battle, 'mirai', 1);
+    battle = useIdolSkill(battle, 'shizuka', 1);
+    expect(battle.ap).toBe(startAp - 2);
+    expect(battle.resonanceTrack).toEqual(['vocal', 'vocal']);
+
+    battle = useIdolSkill(battle, 'julia', 1);
+    expect(battle.resonanceTrack).toEqual([]);
+    expect(battle.enemies[0].hp).toBeLessThan(startHp);
+    expect(battle.enemies[0].vulnerableTurns).toBeGreaterThanOrEqual(2);
+    expect(battle.resonancesThisBattle).toBe(1);
+    expect(battle.events.some((e) => e.text.includes('Vo×3'))).toBe(true);
+  });
+
+  it('triggers Da×3 AP refund and Vi×3 shield + Encore boost', () => {
+    const runDa = makeTestRun(['emily', 'mizuki', 'konomi']);
+    let bDa = createBattleState(runDa, ['boss_chupacabra']);
+    bDa = useIdolSkill(bDa, 'emily', 1);
+    bDa = useIdolSkill(bDa, 'mizuki', 1);
+    bDa = useIdolSkill(bDa, 'konomi', 1);
+    expect(bDa.ap).toBe(bDa.maxAp - 1);
+    expect(bDa.active[0].evadeCharges).toBeGreaterThanOrEqual(1);
+
+    const runVi = makeTestRun(['yuriko', 'matsuri', 'tsubasa']);
+    let bVi = createBattleState(runVi, ['boss_chupacabra']);
+    bVi = useIdolSkill(bVi, 'yuriko', 1);
+    bVi = useIdolSkill(bVi, 'matsuri', 1);
+    bVi = useIdolSkill(bVi, 'tsubasa', 1);
+    expect(bVi.active.every((i) => i.shield > 0)).toBe(true);
+    expect(bVi.encoreGauge).toBeGreaterThanOrEqual(35);
+  });
+
+  it('triggers Vo+Da+Vi 三维协奏 to interrupt enemy charging Ultimate and skip charged_ult', () => {
+    const run = makeTestRun(['mirai', 'emily', 'yuriko']);
+    let battle = createBattleState(run, ['boss_chupacabra']);
+    battle = {
+      ...battle,
+      enemies: battle.enemies.map((e) => ({
+        ...e,
+        intentIndex: 2, // 'charge' in boss_chupacabra intents (index 3 is charged_ult)
+        currentIntent: { type: 'charge', label: '深呼吸蓄力中…' },
+      })),
+    };
+
+    battle = useIdolSkill(battle, 'mirai', 1);
+    battle = useIdolSkill(battle, 'emily', 1);
+    battle = useIdolSkill(battle, 'yuriko', 1);
+
+    expect(battle.enemies[0].currentIntent.type).toBe('stunned');
+    expect(battle.enemies[0].weakTurns).toBeGreaterThanOrEqual(1);
+    expect(battle.events.some((e) => e.kind === 'interrupt' && e.text.includes('三维协奏'))).toBe(true);
+
+    // Enemy turn should execute 'stunned' (0 damage) and advance past 'charged_ult' back to index 0
+    const hpBefore = battle.active[0].hp;
+    battle = endPlayerTurn(battle);
+    expect(battle.active[0].hp).toBe(hpBefore);
+    expect(battle.enemies[0].currentIntent.type).toBe('attack');
+  });
+
+  it('supports sequential executeEnemyStep + beginNextPlayerTurn, bench regen, and KO substitution', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['kaori']);
+    let battle = createBattleState(run, ['akane_doll', 'mini_chupa']);
+    battle = {
+      ...battle,
+      bench: battle.bench.map((b) => ({ ...b, hp: 50 })),
+    };
+
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.events.some((e) => e.sourceEnemyUid === battle.enemies[0].uid)).toBe(true);
+    battle = executeEnemyStep(battle, 1);
+    battle = beginNextPlayerTurn(battle);
+    expect(battle.turn).toBe(2);
+    expect(battle.bench[0].hp).toBeGreaterThan(50);
+
+    // Swap shizuka out and kaori in
+    battle = swapBenchIdol(battle, 1, 0);
+    expect(battle.active[1].id).toBe('kaori');
+
+    const singleRun = makeTestRun(['mirai'], ['kaori']);
+    let singleBattle = createBattleState(singleRun, ['akane_doll']);
+    singleBattle = {
+      ...singleBattle,
+      active: [{ ...singleBattle.active[0], hp: 1, shield: 0, evadeCharges: 0 }],
+      enemies: [{ ...singleBattle.enemies[0], currentIntent: { type: 'attack', label: '必杀', power: 999 } }],
+    };
+    singleBattle = endPlayerTurn(singleBattle);
+    expect(singleBattle.status).toBe('ongoing');
+    expect(singleBattle.active[0].id).toBe('kaori');
+    expect(singleBattle.bench[0].ko).toBe(true);
+  });
+
+  it('executes tactical cards, Unit & fallback Cut-in Ultimates, and tracks RunStats', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['kaori']);
+    let battle = createBattleState(run, ['boss_chupacabra']);
+    battle = { ...battle, resonanceTrack: ['vocal', 'dance'] };
+
+    battle = useTacticalCard(battle, 0);
+    expect(battle.resonanceTrack).toEqual([]);
+    expect(battle.events.some((e) => e.text.includes('三维协奏'))).toBe(true);
+
+    battle = { ...battle, encoreGauge: 100 };
+    battle = useUnitUltimate(battle, 'strawberry_pop_moon');
+    expect(battle.encoreGauge).toBe(0);
+    expect(battle.ultimatesThisBattle).toBe(1);
+    expect(battle.events.some((e) => e.kind === 'cutin' && e.unitId === 'strawberry_pop_moon')).toBe(true);
+
+    // Fallback 765 Cut-in also emits cutin event
+    battle = { ...battle, encoreGauge: 100 };
+    battle = useUnitUltimate(battle, 'fallback');
+    expect(battle.events.some((e) => e.kind === 'cutin' && e.text.includes('765'))).toBe(true);
+
+    battle = {
+      ...battle,
+      bench: battle.bench.map((b) => ({ ...b, hp: 0, ko: true })),
+    };
+    const updatedRun = applyPostBattleToRoster(run, battle);
+    expect(updatedRun.roster.kaori.hp).toBeGreaterThan(0);
+    expect(updatedRun.stats.battlesWon).toBe(1);
+    expect(updatedRun.stats.ultimatesUsed).toBe(2);
+    expect(resolveResonanceIfFull(battle).resonanceTrack).toEqual([]);
+  });
+
+  it('aligns Mirai left-neighbor buff visually, supports in-battle swapActivePositions, combatLogs, backline_attack & M2 relics/cards', () => {
+    // Visual order left-to-right is reverse(active): [tsubasa (idx2), shizuka (idx1), mirai (idx0 frontline)]
+    const run = makeTestRun(['mirai', 'shizuka', 'tsubasa']);
+    run.relicIds = [
+      'mirai_hairpin',
+      'tsumugi_kimono_ribbon',
+      'minako_mega_fried_rice',
+      'twins_prank_spring',
+    ];
+    run.pocketCards = ['double_harmony', 'shield_breaker_chord', 'quick_encore_charge'];
+
+    let battle = createBattleState(run, ['death_chuppa']);
+    expect(battle.combatLogs.length).toBeGreaterThanOrEqual(1);
+    // mirai_hairpin gave frontline Mirai +14 shield
+    expect(battle.active[0].shield).toBeGreaterThanOrEqual(14);
+
+    // Mirai (idx 0, rightmost) skill1 should buff visual left neighbor Shizuka (idx 1) with 2-turn tempAtkBuffPct
+    const shizukaBefore = battle.active[1].tempAtkBuffPct;
+    const tsubasaBefore = battle.active[2].tempAtkBuffPct;
+    battle = useIdolSkill(battle, 'mirai', 1);
+    expect(battle.active[1].tempAtkBuffPct).toBe(shizukaBefore + 20);
+    expect(battle.active[2].tempAtkBuffPct).toBe(tsubasaBefore);
+
+    // Swap active positions: swap Mirai (0) with Tsubasa (2) -> Tsubasa becomes frontline (0)
+    battle = swapActivePositions(battle, 0, 2);
+    expect(battle.active[0].id).toBe('tsubasa');
+
+    // death_chuppa's 1st intent is backline_attack -> hits rearmost living idol (idx 2, Mirai)
+    const beforeRearHp = battle.active[2].hp + battle.active[2].shield;
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.active[2].hp + battle.active[2].shield).toBeLessThan(beforeRearHp);
+
+    // Tactical card: quick_encore_charge (+45 Encore, +1 AP)
+    const apBefore = battle.ap;
+    const encoreBefore = battle.encoreGauge;
+    battle = useTacticalCard(battle, 2, null, 'tsubasa');
+    expect(battle.ap).toBe(apBefore + 1);
+    expect(battle.encoreGauge).toBeGreaterThan(encoreBefore);
+
+    // Tactical card: shield_breaker_chord (strips armor & deals 45 dmg)
+    const enemyHpBefore = battle.enemies[0].hp;
+    battle = useTacticalCard(battle, 1);
+    expect(battle.enemies[0].hp).toBe(enemyHpBefore - 45);
+    expect(battle.combatLogs.length).toBeGreaterThan(3);
+  });
+
+  it('heals equal HP delta on Max HP relic gain (misaki_sewing_machine & minako_mega_fried_rice)', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'tsubasa']);
+    const baseMaxHp = run.roster.mirai.maxHp;
+    run.roster.mirai.hp = baseMaxHp - 50;
+
+    // Gaining misaki_sewing_machine (+18% Max HP) increases maxHp and heals exact delta
+    const expectedAfterSewing = Math.round(baseMaxHp * 1.18);
+    const deltaSewing = expectedAfterSewing - baseMaxHp;
+    const afterSewing = applyRelicAcquisitionToRun(run, 'misaki_sewing_machine');
+    expect(computeEffectiveMaxHp(afterSewing.roster.mirai, afterSewing.relicIds)).toBe(expectedAfterSewing);
+    expect(afterSewing.roster.mirai.maxHp).toBe(expectedAfterSewing);
+    expect(afterSewing.roster.mirai.hp).toBe(baseMaxHp - 50 + deltaSewing);
+
+    // Gaining minako_mega_fried_rice (+35% Max HP, total 1.53x) also heals exact further delta
+    const expectedAfterRice = Math.round(baseMaxHp * 1.53);
+    const deltaRice = expectedAfterRice - expectedAfterSewing;
+    const afterRice = applyRelicAcquisitionToRun(afterSewing, 'minako_mega_fried_rice');
+    expect(afterRice.roster.mirai.maxHp).toBe(expectedAfterRice);
+    expect(afterRice.roster.mirai.hp).toBe(baseMaxHp - 50 + deltaSewing + deltaRice);
+  });
+
+  it('scales Konomi 2AP skill multiplicatively with funds (1794G -> ~4.93x vs 1AP) and applies Konomi bench aura', () => {
+    const run1794 = makeTestRun(['konomi', 'mirai', 'shizuka']);
+    run1794.funds = 1794;
+    const battle1 = createBattleState(run1794, ['boss_chupacabra']);
+    const enemyHpBefore1 = battle1.enemies[0].hp;
+    const afterS1 = useIdolSkill(battle1, 'konomi', 1, battle1.enemies[0].uid);
+    const dmg1 = enemyHpBefore1 - afterS1.enemies[0].hp;
+
+    const battle2 = createBattleState(run1794, ['boss_chupacabra']);
+    // Avoid resonance clearing interference on comparison
+    const b2 = { ...battle2, resonanceTrack: [] as typeof battle2.resonanceTrack };
+    const enemyHpBefore2 = b2.enemies[0].hp;
+    const afterS2 = useIdolSkill(b2, 'konomi', 2, b2.enemies[0].uid);
+    const dmg2 = enemyHpBefore2 - afterS2.enemies[0].hp;
+
+    // 1AP is 1.0x; 2AP at 1794G is capped at +240% => 1.45 * 3.4 = 4.93x
+    expect(dmg2).toBeGreaterThanOrEqual(Math.floor(dmg1 * 4.5));
+
+    // Konomi on bench still grants +10% ATK passive aura (measure HP + armor damage)
+    const noBenchRun = makeTestRun(['mirai', 'shizuka', 'tsubasa']);
+    const withKonomiBench = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['konomi']);
+    const bNoBench = createBattleState(noBenchRun, ['boss_chupacabra']);
+    const bWithKonomi = createBattleState(withKonomiBench, ['boss_chupacabra']);
+    const afterNoKonomi = useIdolSkill(bNoBench, 'shizuka', 1, bNoBench.enemies[0].uid).enemies[0];
+    const afterWithKonomi = useIdolSkill(bWithKonomi, 'shizuka', 1, bWithKonomi.enemies[0].uid).enemies[0];
+    const dmgNoKonomi =
+      bNoBench.enemies[0].hp + bNoBench.enemies[0].armor - (afterNoKonomi.hp + afterNoKonomi.armor);
+    const dmgWithKonomi =
+      bWithKonomi.enemies[0].hp + bWithKonomi.enemies[0].armor - (afterWithKonomi.hp + afterWithKonomi.armor);
+    expect(dmgWithKonomi).toBeGreaterThan(dmgNoKonomi);
+  });
+
+  it('implements anna_handheld even-turn +1 AP & +8% Encore, pocket card persistence, and otome_storm (partial 3/5 & full 5/5)', () => {
+    const run = makeTestRun(['anna', 'mirai', 'tsubasa']);
+    run.relicIds = ['anna_handheld'];
+    run.pocketCards = ['quick_encore_charge', 'double_harmony'];
+
+    let battle = createBattleState(run, ['boss_chupacabra']);
+    battle = useTacticalCard(battle, 0);
+    // Consumable pocket card is consumed and persisted post-battle
+    expect(battle.pocketCards).toHaveLength(1);
+    const postRun = applyPostBattleToRoster(run, battle);
+    expect(postRun.pocketCards).toHaveLength(1);
+
+    // Turn 2 (even turn) grants +1 AP & +8% Encore (10% with Angel-2) from anna_handheld
+    const encoreBeforeEnd = battle.encoreGauge;
+    battle = beginNextPlayerTurn(battle);
+    expect(battle.turn).toBe(2);
+    expect(battle.ap).toBe(battle.maxAp + 1);
+    expect(battle.encoreGauge).toBe(encoreBeforeEnd + 10);
+
+    // Partial Otome Storm (3/5: mirai + tsubasa + anna) grants 1.3x first skill
+    const partialRun = makeTestRun(['mirai', 'tsubasa', 'anna']);
+    const partialBattle = createBattleState(partialRun, ['boss_chupacabra']);
+    expect(partialBattle.partialUnitIds).toContain('otome_storm');
+    expect(partialBattle.activeUnitIds).not.toContain('otome_storm');
+
+    // Full Otome Storm 5-member active unit (mirai + tsubasa + yuriko + anna + mizuki)
+    const otomeRun = makeTestRun(['mirai', 'tsubasa', 'yuriko', 'anna', 'mizuki']);
+    const otomeBattle = createBattleState(otomeRun, ['boss_chupacabra']);
+    expect(otomeBattle.activeUnitIds).toContain('otome_storm');
+    expect(otomeBattle.maxAp).toBe(5);
+    expect(otomeBattle.ap).toBe(5);
+
+    // First skill of turn (skillsUsedThisTurn === 0) deals 1.75x damage compared to 2nd skill of turn
+    const bFirst = {
+      ...otomeBattle,
+      resonanceTrack: [] as typeof otomeBattle.resonanceTrack,
+      partyNextCrit: true,
+    };
+    const afterFirst = useIdolSkill(bFirst, 'yuriko', 1, bFirst.enemies[0].uid);
+    const firstSkillDmg = bFirst.enemies[0].hp - afterFirst.enemies[0].hp;
+
+    const bSecond = {
+      ...otomeBattle,
+      resonanceTrack: [] as typeof otomeBattle.resonanceTrack,
+      skillsUsedThisTurn: 1,
+      partyNextCrit: true,
+    };
+    const afterSecond = useIdolSkill(bSecond, 'yuriko', 1, bSecond.enemies[0].uid);
+    const secondSkillDmg = bSecond.enemies[0].hp - afterSecond.enemies[0].hp;
+
+    expect(firstSkillDmg).toBeGreaterThanOrEqual(Math.floor(secondSkillDmg * 1.7));
+  });
+
+  it('executes Million Mix Personal Bursts across different idols when Encore >= 50', () => {
+    const run = makeTestRun(['emily', 'shizuka', 'mizuki'], ['kaori'], 'million_mix');
+    let battle = createBattleState(run, ['boss_chupacabra']);
+    // MM Act 1 starts at 4 AP (5 AP unlocked at Act 3+)
+    expect(battle.maxAp).toBe(4);
+    battle = { ...battle, encoreGauge: 40 };
+    // Rejected below 50 Encore
+    expect(usePersonalBurst(battle, 'emily').encoreGauge).toBe(40);
+
+    // Emily: costs 50 Encore, hits 4x piercing crits & grants +1 AP
+    battle = { ...battle, encoreGauge: 100 };
+    const apBefore = battle.ap;
+    const hpBeforeEmily = battle.enemies[0].hp;
+    battle = usePersonalBurst(battle, 'emily');
+    expect(battle.encoreGauge).toBe(50);
+    expect(battle.ap).toBe(apBefore + 1);
+    expect(battle.enemies[0].hp).toBeLessThan(hpBeforeEmily);
+
+    // Mizuki: costs 50 Encore, deals damage, adds +22 team shield, +25 fundsSnapshot, +20 Encore
+    const shieldBefore = battle.active[0].shield;
+    const fundsBefore = battle.fundsSnapshot;
+    battle = usePersonalBurst(battle, 'mizuki');
+    expect(battle.encoreGauge).toBe(20);
+    expect(battle.active[0].shield).toBe(shieldBefore + 22);
+    expect(battle.fundsSnapshot).toBe(fundsBefore + 25);
+
+    // Shizuka: scales off swordStacks (needs Encore >= 50)
+    battle = { ...battle, encoreGauge: 50 };
+    const hpBeforeShizuka = battle.enemies[0].hp;
+    battle = usePersonalBurst(battle, 'shizuka');
+    expect(battle.encoreGauge).toBe(0);
+    expect(battle.enemies[0].hp).toBeLessThan(hpBeforeShizuka);
+  });
+
+  it('enforces bench-only auras, Matsuri bench +25% heal/shield, evade counter-attacks, and archetype relics', () => {
+    // Bench aura strictly requires bench seat (Matsuri active does NOT self-buff; Matsuri on bench buffs Kaori)
+    const activeMatsuriRun = makeTestRun(['matsuri', 'mirai', 'shizuka']);
+    activeMatsuriRun.roster.mirai.hp = 40;
+    const bActiveOnly = createBattleState(activeMatsuriRun, ['akane_doll']);
+    const shieldGainNoBench =
+      useIdolSkill(bActiveOnly, 'matsuri', 1).active[1].shield - bActiveOnly.active[1].shield;
+    expect(shieldGainNoBench).toBe(18);
+
+    const benchMatsuriRun = makeTestRun(['kaori', 'mirai', 'shizuka'], ['matsuri']);
+    const bWithBenchMatsuri = createBattleState(benchMatsuriRun, ['akane_doll']);
+    const shieldGainWithBench =
+      useIdolSkill(bWithBenchMatsuri, 'kaori', 2).active[0].shield - bWithBenchMatsuri.active[0].shield;
+    expect(shieldGainWithBench).toBe(18); // 14 * 1.25 = 17.5 -> 18
+
+    // Evade triggers counter-attack + umi_ballet_shoes boost
+    const evadeRun = makeTestRun(['emily', 'mirai', 'shizuka']);
+    evadeRun.relicIds = ['umi_ballet_shoes'];
+    let bEvade = createBattleState(evadeRun, ['akane_doll']);
+    bEvade = useIdolSkill(bEvade, 'emily', 1); // grants 1 evadeCharge
+    const dollHpBefore = bEvade.enemies[0].hp;
+    bEvade = executeEnemyStep(bEvade, 0);
+    expect(bEvade.enemies[0].hp).toBeLessThan(dollHpBefore);
+
+    // 3-star Shizuka + momoko_step_stool retains 75% swordStacks
+    const shizukaRun = makeTestRun(['shizuka', 'mirai', 'tsubasa']);
+    shizukaRun.roster.shizuka.stars = 3;
+    shizukaRun.relicIds = ['momoko_step_stool'];
+    let bShi = createBattleState(shizukaRun, ['boss_chupacabra']);
+    bShi = {
+      ...bShi,
+      active: bShi.active.map((a) => (a.id === 'shizuka' ? { ...a, swordStacks: 4 } : a)),
+    };
+    bShi = useIdolSkill(bShi, 'shizuka', 2);
+    expect(bShi.active[0].swordStacks).toBe(3);
+
+    // tomoka_sky_fan keeps shield across turns and blasts on Vi*3 / party shield
+    const fanRun = makeTestRun(['kaori', 'yuriko', 'tsubasa']);
+    fanRun.relicIds = ['tomoka_sky_fan'];
+    let bFan = createBattleState(fanRun, ['boss_chupacabra']);
+    const bossHpBeforeFan = bFan.enemies[0].hp;
+    bFan = useIdolSkill(bFan, 'kaori', 2); // +14 party shield x 3 = 42 -> 36 piercing blast
+    expect(bFan.enemies[0].hp).toBeLessThan(bossHpBeforeFan);
+    bFan = beginNextPlayerTurn(bFan);
+    expect(bFan.active[0].shield).toBe(14); // No 50% decay!
+
+    // theater_lift_platform grants +1 AP & double note on first bench swap
+    const liftRun = makeTestRun(['mirai', 'yuriko', 'tsubasa'], ['anna']);
+    liftRun.relicIds = ['theater_lift_platform'];
+    let bLift = createBattleState(liftRun, ['boss_chupacabra']);
+    const apPreSwap = bLift.ap;
+    bLift = swapBenchIdol(bLift, 0, 0);
+    expect(bLift.ap).toBe(apPreSwap + 1);
+    bLift = useIdolSkill(bLift, 'anna', 1);
+    expect(bLift.resonanceTrack).toEqual(['vocal', 'vocal']);
+
+    // takagi_credit_card deals 1.5x gold gained as piercing damage
+    const cardRun = makeTestRun(['konomi', 'mirai', 'shizuka']);
+    cardRun.relicIds = ['takagi_credit_card'];
+    let bCard = createBattleState(cardRun, ['boss_chupacabra']);
+    bCard = useIdolSkill(bCard, 'konomi', 1);
+    expect(bCard.events.some((e) => e.text.includes('信用卡弹幕'))).toBe(true);
+
+    // Ophiuchus (kaori + tsumugi): bench heal pct = (0.08 + 0.10 kaori on bench) * 1.2 = 0.216
+    const ophRun = makeTestRun(['tsumugi', 'mirai', 'shizuka'], ['kaori']);
+    ophRun.roster.kaori.hp = 10;
+    let ophBattle = createBattleState(ophRun, ['akane_doll']);
+    const kaoriBefore = ophBattle.bench[0].hp;
+    const expectedBenchHeal = Math.round(ophBattle.bench[0].maxHp * ((0.08 + 0.1) * 1.2));
+    ophBattle = beginNextPlayerTurn(ophBattle);
+    expect(ophBattle.bench[0].hp).toBe(kaoriBefore + expectedBenchHeal);
+  });
+
+  it('caps Tsumugi marks at 6 across turns, scales platinum_mic unit heal, and previews MM enemies accurately', () => {
+    const tsumugiRun = makeTestRun(['tsumugi', 'mirai', 'kaori']);
+    expect(IDOL_MAP.tsumugi.skill1.targetType).toBe('single_enemy');
+    let b = createBattleState(tsumugiRun, ['boss_chupacabra']);
+    for (let i = 0; i < 4; i += 1) {
+      b = useIdolSkill(b, 'tsumugi', 1);
+      b = beginNextPlayerTurn(b);
+    }
+    // 4 casts x +2 marks capped at 6 and retained across turns
+    expect(b.active[0].marks).toBe(6);
+    b = useIdolSkill(b, 'tsumugi', 2);
+    expect(b.active[0].marks).toBe(0);
+
+    // platinum_mic boosts Decided unit ultimate heal by 1.35x (0.18 * 1.35 = 0.243)
+    const micRun = makeTestRun(['matsuri', 'konomi', 'mirai']);
+    micRun.relicIds = ['platinum_mic'];
+    micRun.roster.mirai.hp = 20;
+    let bMic = createBattleState(micRun, ['boss_chupacabra']);
+    bMic = { ...bMic, encoreGauge: 100 };
+    const miraiHpBefore = bMic.active[2].hp;
+    bMic = useUnitUltimate(bMic, 'decided');
+    expect(bMic.active[2].hp - miraiHpBefore).toBe(Math.round(bMic.active[2].maxHp * (0.18 * 1.35)));
+
+    // getScaledEnemyPreview matches createBattleState on Million Mix
+    const mmRun = makeTestRun(['mirai', 'shizuka', 'tsubasa'], [], 'million_mix');
+    const mmBattle = createBattleState(mmRun, ['boss_chupacabra']);
+    const mmPreview = getScaledEnemyPreview('boss_chupacabra', 'million_mix');
+    expect(mmPreview.maxHp).toBe(mmBattle.enemies[0].maxHp);
+    expect(mmPreview.armorStart).toBe(mmBattle.enemies[0].armor);
+    expect(mmPreview.intents[0].power).toBe(mmBattle.enemies[0].currentIntent.power);
+  });
+});

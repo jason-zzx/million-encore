@@ -1,0 +1,27 @@
+# Dependencies & build outputs
+node_modules/
+dist/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Python cache (for scripts/)
+__pycache__/
+*.py[cod]
+
+# Local raw assets & local audio (excluded from repo)
+assets_raw/
+public/audio/local/
+
+# Env, logs & local configs
+.env
+.env.*
+!.env.example
+*.local
+*.log*
+
+# OS & editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
