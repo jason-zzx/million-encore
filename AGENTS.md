@@ -1,5 +1,26 @@
 # Project Guidelines
 
+## Changelog & Release Notes Convention
+
+Whenever preparing a release or documenting notable changes, adhere to the following standards:
+
+1. **Bilingual Changelogs**:
+   - `CHANGELOG.md`: Primary Simplified Chinese version.
+   - `CHANGELOG.en.md`: English version.
+   Both files must be updated together when publishing new versions.
+
+2. **Automated Release Notes Integration**:
+   - The release workflow (`.github/workflows/release.yml`) uses `scripts/extract-changelog.mjs` to extract the corresponding version's notes from `CHANGELOG.md` and uses them directly as the GitHub Release body.
+   - Version headings must follow the format `## [X.Y.Z] - YYYY-MM-DD` (or `## X.Y.Z - YYYY-MM-DD`).
+
+3. **Standard Section Structure**:
+   - Under each version heading, use only the following permitted level-3 section headings:
+     - `Feats`
+     - `Fixes`
+     - `Dev`
+     - `Chore`
+   - Include only the sections that contain actual additions or modifications in the release (omit empty sections).
+
 ## Behavior
 
 Bias toward action. Infer intent from context and keep moving until the task is complete.
@@ -20,6 +41,7 @@ When uncertain, state your assumption and proceed; ask questions only before des
 - Implement the simplest solution for the current requirement; do not pre-build abstractions, compatibility layers, or extension points for hypothetical future needs.
 - Do not write unrequested tests, files, or comments for obvious assignments and control flow; add comments only for non-obvious constraints and surprising behavior. When testing, avoid mocks as much as possible and test the actual implementation.
 - Execute small changes directly. Before adding complexity for a larger change, a speculative race, or an edge case, output a brief plan (files affected, approximate lines, and complexity cost) and get buy-in before writing code.
+- Do not proactively commit code (`git commit`, etc.); only commit after explicit user confirmation.
 
 ## Hard Constraints
 
