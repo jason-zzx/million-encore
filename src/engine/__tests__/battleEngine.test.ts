@@ -18,6 +18,7 @@ import {
   useUnitUltimate,
 } from '../battleEngine';
 import { generateActMap, getReachableNodeIds } from '../mapGenerator';
+import { DEFAULT_META, settleRunToMeta } from '../storage';
 import type { IdolId, RunState } from '../../types/game';
 
 function makeTestRun(
@@ -504,5 +505,39 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(mmPreview.maxHp).toBe(mmBattle.enemies[0].maxHp);
     expect(mmPreview.armorStart).toBe(mmBattle.enemies[0].armor);
     expect(mmPreview.intents[0].power).toBe(mmBattle.enemies[0].currentIntent.power);
+  });
+
+  it('tracks run codex discoveries across battles and settles into meta only on victory or defeat', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'tsubasa']);
+    run.seenCardIds = ['wild_transpose', 'stamina_candy_pack', 'encore_overdrive'];
+    let battle1 = createBattleState(run, ['akane_doll', 'mini_chupa']);
+    battle1 = useTacticalCard(battle1, 0); // consumes wild_transpose
+    const afterWin1 = applyPostBattleToRoster(run, battle1);
+
+    expect(afterWin1.pocketCards).not.toContain('wild_transpose');
+    expect(afterWin1.defeatedEnemyIds).toEqual(['akane_doll', 'mini_chupa']);
+    expect(afterWin1.triggeredUnitIds).toContain('strawberry_pop_moon');
+
+    // Victory settlement records consumed cards, roster idols, relics, units, and defeated enemies
+    const victoryMeta = settleRunToMeta(DEFAULT_META, afterWin1, { isVictory: true });
+    expect(victoryMeta.millionMixUnlocked).toBe(true);
+    expect(victoryMeta.clearedNormalCount).toBe(1);
+    expect(victoryMeta.seenIdols).toEqual(['mirai', 'shizuka', 'tsubasa']);
+    expect(victoryMeta.seenRelics).toEqual(['theater_ticket']);
+    expect(victoryMeta.seenCards).toContain('wild_transpose');
+    expect(victoryMeta.triggeredUnits).toContain('strawberry_pop_moon');
+    expect(victoryMeta.defeatedEnemies).toEqual(['akane_doll', 'mini_chupa']);
+
+    // Defeat settlement records prior discoveries plus only enemies killed in the final battle
+    const battle2 = createBattleState(afterWin1, ['gyokai_trooper', 'boss_chupacabra']);
+    battle2.enemies[0].hp = 0;
+    const defeatMeta = settleRunToMeta(DEFAULT_META, afterWin1, {
+      isVictory: false,
+      battle: battle2,
+    });
+    expect(defeatMeta.millionMixUnlocked).toBe(false);
+    expect(defeatMeta.clearedNormalCount).toBe(0);
+    expect(defeatMeta.defeatedEnemies).toEqual(['akane_doll', 'mini_chupa', 'gyokai_trooper']);
+    expect(defeatMeta.defeatedEnemies).not.toContain('boss_chupacabra');
   });
 });

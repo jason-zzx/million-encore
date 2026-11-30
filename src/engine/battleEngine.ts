@@ -2625,6 +2625,8 @@ export function applyPostBattleToRoster(run: RunState, battle: BattleState): Run
     activeOrder: battle.active.map((a) => a.id),
     benchOrder: battle.bench.map((b) => b.id),
     pocketCards: [...battle.pocketCards].slice(0, MAX_POCKET_CARDS),
+    defeatedEnemyIds: [...new Set([...(run.defeatedEnemyIds ?? []), ...battle.enemies.map((e) => e.configId)])],
+    triggeredUnitIds: [...new Set([...(run.triggeredUnitIds ?? []), ...battle.activeUnitIds])],
     funds: battle.fundsSnapshot + goldEarned,
     stats: {
       battlesWon: run.stats.battlesWon + 1,

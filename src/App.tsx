@@ -68,6 +68,7 @@ import {
   loadMetaSave,
   saveActiveRun,
   saveMetaSave,
+  settleRunToMeta,
 } from './engine/storage';
 import type {
   BattleState,
@@ -540,16 +541,11 @@ export function App() {
       },
       spentGoldThisRun: 0,
       seenStoryIds: [],
+      seenCardIds: [...pack.starterPocketCardIds],
       seed,
       updatedAt: Date.now(),
     };
 
-    updateMeta((m) => ({
-      ...m,
-      seenIdols: Array.from(new Set([...m.seenIdols, ...pack.idolIds])),
-      seenRelics: Array.from(new Set([...m.seenRelics, pack.starterRelicId])),
-      seenCards: Array.from(new Set([...m.seenCards, ...pack.starterPocketCardIds])),
-    }));
     setBattle(null);
     setSelectedIdolId(pack.leaderId);
     updateRun(newRun);
@@ -612,6 +608,15 @@ export function App() {
     };
   };
 
+  const withPocketCard = (currentRun: RunState, cardId: string, replaceIdx?: number): RunState => ({
+    ...currentRun,
+    pocketCards:
+      replaceIdx === undefined
+        ? [...currentRun.pocketCards, cardId]
+        : currentRun.pocketCards.map((c, i) => (i === replaceIdx ? cardId : c)),
+    seenCardIds: [...new Set([...(currentRun.seenCardIds ?? []), ...currentRun.pocketCards, cardId])],
+  });
+
   const addCardsToRunWithOverflow = (
     currentRun: RunState,
     cardIds: string[],
@@ -629,7 +634,11 @@ export function App() {
     if (overflowCards.length > 0) {
       setPendingCardReplace({ cardIds: overflowCards, sourceLabel });
     }
-    return { ...currentRun, pocketCards: nextCards };
+    return {
+      ...currentRun,
+      pocketCards: nextCards,
+      seenCardIds: [...new Set([...(currentRun.seenCardIds ?? []), ...nextCards])],
+    };
   };
 
   const rollRecruitPool = (currentRun: RunState, count = 3): IdolId[] => {
@@ -719,11 +728,6 @@ export function App() {
         benchOrder.push(idolId);
       }
     }
-
-    updateMeta((m) => ({
-      ...m,
-      seenIdols: Array.from(new Set([...m.seenIdols, idolId])),
-    }));
 
     return { ...currentRun, roster: nextRoster, activeOrder, benchOrder };
   };
@@ -848,17 +852,9 @@ export function App() {
     if (bonus.effectKey === 'bonus_gold_and_card') {
       nextRun.funds += 55;
       nextRun = addCardsToRunWithOverflow(nextRun, ['encore_overdrive'], '突发惊喜补给');
-      updateMeta((m) => ({
-        ...m,
-        seenCards: Array.from(new Set([...m.seenCards, 'encore_overdrive'])),
-      }));
     } else if (bonus.effectKey === 'bonus_relic') {
       if (rolledRelicId) {
         nextRun = applyRelicAcquisitionToRun(nextRun, rolledRelicId);
-        updateMeta((m) => ({
-          ...m,
-          seenRelics: Array.from(new Set([...m.seenRelics, rolledRelicId])),
-        }));
       } else {
         nextRun.funds += 60;
       }
@@ -894,15 +890,8 @@ export function App() {
     };
 
     if (resolvedBattle.status === 'victory') {
-      const defeatedIds = resolvedBattle.enemies.map((e) => e.configId);
       const rescueEnemy = resolvedBattle.enemies.find((e) => ENEMY_MAP[e.configId].isRescueRole);
       const rescueText = rescueEnemy ? ENEMY_MAP[rescueEnemy.configId].rescueDialogue ?? null : null;
-
-      updateMeta((m) => ({
-        ...m,
-        defeatedEnemies: Array.from(new Set([...m.defeatedEnemies, ...defeatedIds])),
-        triggeredUnits: Array.from(new Set([...m.triggeredUnits, ...resolvedBattle.activeUnitIds])),
-      }));
 
       let updatedRun = applyPostBattleToRoster(currentRun, resolvedBattle);
       if (updatedRun.map.currentNodeId) {
@@ -914,14 +903,7 @@ export function App() {
         if (updatedRun.act >= maxAct) {
           clearActiveRun();
           setSavedRunPreview(null);
-          updateMeta((m) => ({
-            ...m,
-            millionMixUnlocked: true,
-            clearedNormalCount:
-              updatedRun.difficulty === 'normal' ? m.clearedNormalCount + 1 : m.clearedNormalCount,
-            clearedMMCount:
-              updatedRun.difficulty === 'million_mix' ? m.clearedMMCount + 1 : m.clearedMMCount,
-          }));
+          updateMeta((m) => settleRunToMeta(m, updatedRun, { isVictory: true }));
           setRun(updatedRun);
           setRescueMessage(rescueText);
           const epKey: StorySceneKey =
@@ -1096,6 +1078,7 @@ export function App() {
     } else if (resolvedBattle.status === 'defeat') {
       clearActiveRun();
       setSavedRunPreview(null);
+      updateMeta((m) => settleRunToMeta(m, currentRun, { isVictory: false, battle: resolvedBattle }));
       withStageWipe(
         {
           mode: 'battle_exit',
@@ -2928,10 +2911,6 @@ export function App() {
                         className="pixel-btn pixel-btn-primary"
                         style={{ fontSize: 12 }}
                         onClick={() => {
-                          updateMeta((m) => ({
-                            ...m,
-                            seenRelics: Array.from(new Set([...m.seenRelics, rid])),
-                          }));
                           const nextRun = applyRelicAcquisitionToRun(run, rid);
                           updateRun(nextRun);
                           if (lootState.pendingBossAdvance) {
@@ -2983,12 +2962,8 @@ export function App() {
                         className="pixel-btn pixel-btn-primary"
                         style={{ fontSize: 12 }}
                         onClick={() => {
-                          updateMeta((m) => ({
-                            ...m,
-                            seenCards: Array.from(new Set([...m.seenCards, cid])),
-                          }));
                           if (run.pocketCards.length < MAX_POCKET_CARDS) {
-                            updateRun({ ...run, pocketCards: [...run.pocketCards, cid] });
+                            updateRun(withPocketCard(run, cid));
                             setLootState(null);
                             setScreen('map');
                           } else {
@@ -3011,10 +2986,7 @@ export function App() {
                   锦囊行囊已满 ({MAX_POCKET_CARDS}/{MAX_POCKET_CARDS})：选择要替换掉的旧锦囊，放入「{CARD_MAP[lootState.pendingCardToReplace]?.name}」
                 </strong>
                 {renderPocketReplaceList(run.pocketCards, (idx) => {
-                  const updatedCards = run.pocketCards.map((c, i) =>
-                    i === idx ? lootState.pendingCardToReplace! : c,
-                  );
-                  updateRun({ ...run, pocketCards: updatedCards });
+                  updateRun(withPocketCard(run, lootState.pendingCardToReplace!, idx));
                   setLootState(null);
                   setScreen('map');
                 })}
@@ -3417,10 +3389,6 @@ export function App() {
                       style={{ fontSize: 11, padding: '4px 8px' }}
                       disabled={run.funds < cost}
                       onClick={() => {
-                        updateMeta((m) => ({
-                          ...m,
-                          seenRelics: Array.from(new Set([...m.seenRelics, rel.id])),
-                        }));
                         const withRelic = applyRelicAcquisitionToRun(spendGold(run, cost), rel.id);
                         updateRun(withRelic);
                         setShopItems((s) => ({ ...s, relics: s.relics.filter((x) => x !== relId) }));
@@ -3464,15 +3432,7 @@ export function App() {
                           setPendingShopCardPurchase({ cardId: card.id, shopIdx: idx, cost });
                           return;
                         }
-                        updateMeta((m) => ({
-                          ...m,
-                          seenCards: Array.from(new Set([...m.seenCards, card.id])),
-                        }));
-                        const nextRun = {
-                          ...spendGold(run, cost),
-                          pocketCards: [...run.pocketCards, card.id],
-                        };
-                        updateRun(nextRun);
+                        updateRun(withPocketCard(spendGold(run, cost), card.id));
                         setShopItems((s) => ({
                           ...s,
                           cards: s.cards.filter((_, i) => i !== idx),
@@ -3575,10 +3535,6 @@ export function App() {
                       if (!nextRun.relicIds.includes(rid)) {
                         nextRun = applyRelicAcquisitionToRun(nextRun, rid);
                         nextRoster = { ...nextRun.roster };
-                        updateMeta((m) => ({
-                          ...m,
-                          seenRelics: Array.from(new Set([...m.seenRelics, rid])),
-                        }));
                         outcome.relicId = rid;
                       } else {
                         nextRun.funds += 60;
@@ -3602,10 +3558,6 @@ export function App() {
                     const grantCards = (cids: string[]) => {
                       nextRun = addCardsToRunWithOverflow(nextRun, cids, '剧场奇遇');
                       outcome.cardIds = cids;
-                      updateMeta((m) => ({
-                        ...m,
-                        seenCards: Array.from(new Set([...m.seenCards, ...cids])),
-                      }));
                     };
 
                     if (
@@ -3948,12 +3900,7 @@ export function App() {
               run.pocketCards,
               (idx) => {
                 const { cardId, shopIdx, cost } = pendingShopCardPurchase;
-                updateMeta((m) => ({
-                  ...m,
-                  seenCards: Array.from(new Set([...m.seenCards, cardId])),
-                }));
-                const updatedCards = run.pocketCards.map((c, i) => (i === idx ? cardId : c));
-                updateRun({ ...spendGold(run, cost), pocketCards: updatedCards });
+                updateRun(withPocketCard(spendGold(run, cost), cardId, idx));
                 setShopItems((s) => ({
                   ...s,
                   cards: s.cards.filter((_, i) => i !== shopIdx),
@@ -4074,8 +4021,7 @@ export function App() {
                 选择 1 张现有锦囊替换，或放弃新锦囊折算为 +20G：
               </div>
               {renderPocketReplaceList(run.pocketCards, (idx) => {
-                const updated = run.pocketCards.map((c, i) => (i === idx ? currentCardId : c));
-                updateRun({ ...run, pocketCards: updated });
+                updateRun(withPocketCard(run, currentCardId, idx));
                 advanceQueue();
               })}
               <button

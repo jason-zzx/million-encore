@@ -436,6 +436,9 @@ export interface RunState {
   stats: RunStats;
   spentGoldThisRun?: number;
   seenStoryIds?: string[];
+  seenCardIds?: string[];
+  triggeredUnitIds?: UnitId[];
+  defeatedEnemyIds?: EnemyId[];
   seed: number;
   updatedAt: number;
 }

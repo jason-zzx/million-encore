@@ -1,4 +1,4 @@
-import type { MetaSaveData, RunState } from '../types/game';
+import type { BattleState, IdolId, MetaSaveData, RunState } from '../types/game';
 
 const RUN_STORAGE_KEY = 'million_encore_active_run_v1';
 const META_STORAGE_KEY = 'million_encore_meta_v1';
@@ -13,6 +13,38 @@ export const DEFAULT_META: MetaSaveData = {
   clearedNormalCount: 0,
   clearedMMCount: 0,
 };
+
+const mergeUnique = <T>(base: readonly T[], extra: readonly T[]) => [...new Set([...base, ...extra])];
+
+export function settleRunToMeta(
+  meta: MetaSaveData,
+  run: RunState,
+  options: { isVictory: boolean; battle?: BattleState },
+): MetaSaveData {
+  return {
+    ...meta,
+    millionMixUnlocked: meta.millionMixUnlocked || options.isVictory,
+    clearedNormalCount:
+      options.isVictory && run.difficulty === 'normal'
+        ? meta.clearedNormalCount + 1
+        : meta.clearedNormalCount,
+    clearedMMCount:
+      options.isVictory && run.difficulty === 'million_mix'
+        ? meta.clearedMMCount + 1
+        : meta.clearedMMCount,
+    seenIdols: mergeUnique(meta.seenIdols, Object.keys(run.roster) as IdolId[]),
+    triggeredUnits: mergeUnique(meta.triggeredUnits, [
+      ...(run.triggeredUnitIds ?? []),
+      ...(options.battle?.activeUnitIds ?? []),
+    ]),
+    seenRelics: mergeUnique(meta.seenRelics, run.relicIds),
+    seenCards: mergeUnique(meta.seenCards, [...(run.seenCardIds ?? []), ...run.pocketCards]),
+    defeatedEnemies: mergeUnique(meta.defeatedEnemies, [
+      ...(run.defeatedEnemyIds ?? []),
+      ...(options.battle?.enemies.filter((e) => e.hp <= 0).map((e) => e.configId) ?? []),
+    ]),
+  };
+}
 
 function hasStorage(): boolean {
   return typeof window !== 'undefined' && typeof window.localStorage !== 'undefined';
