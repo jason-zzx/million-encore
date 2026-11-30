@@ -216,8 +216,8 @@ jobs:
           SSH_ARGS=(-p "$SSH_PORT" -i "$HOME/.ssh/id_deploy" -o BatchMode=yes -o StrictHostKeyChecking=yes -o "UserKnownHostsFile=$HOME/.ssh/known_hosts")
 
           ssh "${SSH_ARGS[@]}" "$SSH_USER@$SSH_HOST" "mkdir -p '$TARGET_DIR'"
-          rsync -az --delete \
-            --chmod=Du=rwx,Dg=rx,Do=rx,Fu=rw,Fg=r,Fo=r \
+          rsync -rtlvzO --delete \
+            --chmod=Dugo=rwx,Fugo=rw \
             --exclude='/audio/' \
             --exclude='/.well-known/' \
             -e "ssh -p $SSH_PORT -i $HOME/.ssh/id_deploy -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile=$HOME/.ssh/known_hosts" \
