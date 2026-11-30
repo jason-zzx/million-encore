@@ -1,6 +1,7 @@
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { type CSSProperties, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ABOUT_CONFIG } from '../data/aboutConfig';
 import { ACT_MAP } from '../data/acts';
+import type { SpriteId } from '../data/atlasManifest.generated';
 import {
   getCardAsset,
   getEnemyAsset,
@@ -24,6 +25,7 @@ import type {
   IdolId,
   RelicConfig,
   RosterEntry,
+  RpgSkillConfig,
   RunState,
   Specialty,
   TacticalCardConfig,
@@ -319,6 +321,53 @@ export function IdolDetailModal({
   );
 }
 
+function CompactDetailModal({
+  title,
+  sprite,
+  alt,
+  iconStyle,
+  tags,
+  summary,
+  onClose,
+}: {
+  title: string;
+  sprite: SpriteId;
+  alt: string;
+  iconStyle?: CSSProperties;
+  tags: ReactNode;
+  summary: string;
+  onClose: () => void;
+}) {
+  return (
+    <div className="modal-backdrop" onClick={onClose}>
+      <div className="modal-panel pixel-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
+        <div className="section-heading">
+          <div className="heading-title">
+            <span>{title}</span>
+          </div>
+          <div className="heading-actions">
+            <button type="button" className="pixel-btn btn-sm" onClick={onClose}>
+              关闭
+            </button>
+          </div>
+        </div>
+        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
+          <SpriteImg
+            sprite={sprite}
+            alt={alt}
+            className="item-icon-frame"
+            style={{ width: 56, height: 56, padding: 4, flexShrink: 0, ...iconStyle }}
+          />
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
+            {tags}
+            <p style={{ margin: 0, lineHeight: 1.55 }}><KeywordText text={summary} /></p>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export function RelicDetailModal({
   relic,
   onClose,
@@ -336,43 +385,22 @@ export function RelicDetailModal({
           : '普通遗物';
 
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel pixel-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-        <div className="section-heading">
-          <div className="heading-title">
-            <span>剧场遗物 · {relic.name}</span>
-          </div>
-          <div className="heading-actions">
-            <button type="button" className="pixel-btn btn-sm" onClick={onClose}>
-              关闭
-            </button>
-          </div>
-        </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <SpriteImg
-            sprite={getRelicAsset(relic.id)}
-            alt={relic.name}
-            className="item-icon-frame"
-            style={{
-              width: 56,
-              height: 56,
-              borderColor: relic.rarity === 'cursed' ? '#e11d48' : undefined,
-              padding: 4,
-              flexShrink: 0,
-            }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-            <span
-              className={`pixel-tag ${relic.rarity === 'cursed' ? 'tag-cursed' : relic.rarity === 'rare' ? 'tag-gold' : ''}`}
-              style={{ alignSelf: 'flex-start' }}
-            >
-              {rarityLabel}
-            </span>
-            <p style={{ margin: 0, lineHeight: 1.55 }}><KeywordText text={relic.summary} /></p>
-          </div>
-        </div>
-      </div>
-    </div>
+    <CompactDetailModal
+      title={`剧场遗物 · ${relic.name}`}
+      sprite={getRelicAsset(relic.id)}
+      alt={relic.name}
+      iconStyle={{ borderColor: relic.rarity === 'cursed' ? '#e11d48' : undefined }}
+      tags={
+        <span
+          className={`pixel-tag ${relic.rarity === 'cursed' ? 'tag-cursed' : relic.rarity === 'rare' ? 'tag-gold' : ''}`}
+          style={{ alignSelf: 'flex-start' }}
+        >
+          {rarityLabel}
+        </span>
+      }
+      summary={relic.summary}
+      onClose={onClose}
+    />
   );
 }
 
@@ -384,39 +412,60 @@ export function CardDetailModal({
   onClose: () => void;
 }) {
   return (
-    <div className="modal-backdrop" onClick={onClose}>
-      <div className="modal-panel pixel-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
-        <div className="section-heading">
-          <div className="heading-title">
-            <span>战术锦囊 · {card.name}</span>
-          </div>
-          <div className="heading-actions">
-            <button type="button" className="pixel-btn btn-sm" onClick={onClose}>
-              关闭
-            </button>
-          </div>
+    <CompactDetailModal
+      title={`战术锦囊 · ${card.name}`}
+      sprite={getCardAsset(card.id)}
+      alt={card.name}
+      tags={
+        <span className="pixel-tag" style={{ alignSelf: 'flex-start' }}>
+          单场消耗品 · 参考价 {card.shopPrice}G
+        </span>
+      }
+      summary={card.summary}
+      onClose={onClose}
+    />
+  );
+}
+
+const SKILL_TARGET_LABEL: Record<RpgSkillConfig['targetType'], string> = {
+  single_enemy: '单体敌方',
+  all_enemies: '敌方全体',
+  ally_or_self: '我方单体',
+  all_allies: '我方全体',
+  self: '自身',
+};
+
+export function SkillDetailModal({
+  idolId,
+  skill,
+  onClose,
+}: {
+  idolId: IdolId;
+  skill: RpgSkillConfig;
+  onClose: () => void;
+}) {
+  const idol = IDOL_MAP[idolId];
+  return (
+    <CompactDetailModal
+      title={`技能详情 · ${skill.name}`}
+      sprite={getIdolAssets(idolId).portrait}
+      alt={idol.name}
+      iconStyle={{ width: 54, height: 54, padding: 0, borderColor: CAMP_HEX[idol.camp] }}
+      tags={
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 5 }}>
+          <span className="pixel-tag">{idol.name}</span>
+          <span className={`pixel-tag spec-${idol.specialty}`}>
+            {skill.apCost} AP · {SPEC_SHORT[idol.specialty]}
+          </span>
+          <span className="pixel-tag">{SKILL_TARGET_LABEL[skill.targetType]}</span>
+          {skill.powerMult && (
+            <span className="pixel-tag">倍率 {Math.round(skill.powerMult * 100)}%</span>
+          )}
         </div>
-        <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <SpriteImg
-            sprite={getCardAsset(card.id)}
-            alt={card.name}
-            className="item-icon-frame"
-            style={{
-              width: 56,
-              height: 56,
-              padding: 4,
-              flexShrink: 0,
-            }}
-          />
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 13 }}>
-            <span className="pixel-tag" style={{ alignSelf: 'flex-start' }}>
-              单场消耗品 · 参考价 {card.shopPrice}G
-            </span>
-            <p style={{ margin: 0, lineHeight: 1.55 }}><KeywordText text={card.summary} /></p>
-          </div>
-        </div>
-      </div>
-    </div>
+      }
+      summary={skill.summary}
+      onClose={onClose}
+    />
   );
 }
 
@@ -508,31 +557,64 @@ export function UnitSynergyModal({
   unit,
   ownedIds,
   reserveIds,
+  activeIdols,
   canCastUltimate,
   onCastUltimate,
   onClose,
 }: {
-  unit: UnitSynergyConfig;
+  unit: UnitSynergyConfig | 'fallback';
   ownedIds: Set<IdolId>;
   reserveIds?: Set<IdolId>;
+  activeIdols?: BattleIdolState[];
   canCastUltimate: boolean;
   onCastUltimate?: () => void;
   onClose: () => void;
 }) {
-  const matchedCount = unit.members.filter((m) => ownedIds.has(m)).length;
-  const recruitedCount = unit.members.filter((m) => ownedIds.has(m) || reserveIds?.has(m)).length;
-  const allMatched = matchedCount === unit.members.length;
+  const isFallback = unit === 'fallback';
+  const accentColor = isFallback ? '#ffe15a' : unit.accentColor;
+  const members = isFallback
+    ? (activeIdols ?? []).map((a) => ({
+        id: a.id,
+        active: !a.ko,
+        dim: a.ko,
+        dashed: false,
+        badge: a.ko ? '倒下' : '参演',
+      }))
+    : unit.members.map((m) => {
+        const has = ownedIds.has(m);
+        const inReserve = !has && Boolean(reserveIds?.has(m));
+        return {
+          id: m,
+          active: has,
+          dim: !has && !inReserve,
+          dashed: inReserve,
+          badge: has ? '上阵' : inReserve ? '休息席' : '未招募',
+        };
+      });
+  const matchedCount = isFallback ? 0 : members.filter((m) => m.active).length;
+  const recruitedCount = isFallback ? 0 : members.filter((m) => !m.dim).length;
+  const allMatched = !isFallback && matchedCount === unit.members.length;
   const partialMatched =
-    !allMatched && unit.partialCount !== undefined && matchedCount >= unit.partialCount;
-  const canActivate = allMatched || partialMatched;
+    !isFallback && !allMatched && unit.partialCount !== undefined && matchedCount >= unit.partialCount;
+  const canActivate = isFallback ? members.some((m) => m.active) : allMatched || partialMatched;
+  const castLabel = !canActivate
+    ? '未在出战/后援凑齐成员'
+    : !canCastUltimate
+      ? 'Encore 尚未达到 100%'
+      : isFallback
+        ? '发动 765 齐唱合击'
+        : partialMatched
+          ? '发动初级组合必杀'
+          : '发动组合必杀';
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel pixel-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
         <div className="section-heading">
           <div className="heading-title">
-            <GameIcon name="sparkles" size={16} style={{ color: unit.accentColor }} />
-            <span>{unit.name}</span>
-            {partialMatched && (
+            <GameIcon name="sparkles" size={16} style={{ color: accentColor }} />
+            <span>{isFallback ? '765 全体齐唱合击' : unit.name}</span>
+            {partialMatched && !isFallback && (
               <span className="pixel-tag tag-partial">
                 初级 {matchedCount}/{unit.members.length}
               </span>
@@ -545,50 +627,49 @@ export function UnitSynergyModal({
           </div>
         </div>
         <div className="scroll-inner" style={{ gap: 9 }}>
-          {(ownedIds.size > 0 || (reserveIds?.size ?? 0) > 0) && (
+          {!isFallback && (ownedIds.size > 0 || (reserveIds?.size ?? 0) > 0) && (
             <div className="surface-callout" style={{ padding: '6px 10px', fontSize: 11.5 }}>
               已招募 {recruitedCount}/{unit.members.length} · 上阵(出战+后援) {matchedCount}/
               {unit.members.length}（仅上阵成员生效）
             </div>
           )}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: 'flex-start' }}>
-            {unit.members.map((m) => {
-              const has = ownedIds.has(m);
-              const inReserve = !has && Boolean(reserveIds?.has(m));
+            {members.map((m) => {
+              const cfg = IDOL_MAP[m.id];
               return (
                 <div
-                  key={m}
+                  key={m.id}
                   style={{
                     display: 'flex',
                     flexDirection: 'column',
                     alignItems: 'center',
                     gap: 3,
-                    opacity: has || inReserve ? 1 : 0.36,
+                    opacity: m.dim ? 0.36 : 1,
                   }}
                 >
                   <SpriteImg
-                    sprite={getIdolAssets(m).portrait}
-                    alt={IDOL_MAP[m].name}
+                    sprite={getIdolAssets(m.id).portrait}
+                    alt={cfg.name}
                     className="item-icon-frame"
                     style={{
                       width: 48,
                       height: 48,
-                      borderColor: unit.accentColor,
-                      borderStyle: inReserve ? 'dashed' : 'solid',
+                      borderColor: isFallback ? CAMP_HEX[cfg.camp] : accentColor,
+                      borderStyle: m.dashed ? 'dashed' : 'solid',
                     }}
                   />
-                  <span style={{ fontSize: 11, fontWeight: 700 }}>{IDOL_MAP[m].name}</span>
+                  <span style={{ fontSize: 11, fontWeight: 700 }}>{cfg.name}</span>
                   <span
-                    className={`pixel-tag ${has ? 'tag-active' : ''}`}
+                    className={`pixel-tag ${m.active ? 'tag-active' : ''}`}
                     style={{ fontSize: 9.5, padding: '1px 5px' }}
                   >
-                    {has ? '上阵' : inReserve ? '休息席' : '未招募'}
+                    {m.badge}
                   </span>
                 </div>
               );
             })}
           </div>
-          {unit.partialCount && unit.partialEffectSummary && (
+          {!isFallback && unit.partialCount && unit.partialEffectSummary && (
             <div
               className="detail-skill-card"
               style={{
@@ -600,19 +681,25 @@ export function UnitSynergyModal({
               <div><KeywordText text={unit.partialEffectSummary} /></div>
             </div>
           )}
-          <div
-            className="detail-skill-card"
-            style={{
-              borderColor: allMatched ? unit.accentColor : undefined,
-              background: allMatched ? 'var(--bg-highlight)' : undefined,
-            }}
-          >
-            <strong>{unit.partialCount ? `${unit.members.length} 人完全体常驻` : '常驻效果'}</strong>
-            <div><KeywordText text={unit.effectSummary} /></div>
-          </div>
+          {!isFallback && (
+            <div
+              className="detail-skill-card"
+              style={{
+                borderColor: allMatched ? unit.accentColor : undefined,
+                background: allMatched ? 'var(--bg-highlight)' : undefined,
+              }}
+            >
+              <strong>{unit.partialCount ? `${unit.members.length} 人完全体常驻` : '常驻效果'}</strong>
+              <div><KeywordText text={unit.effectSummary} /></div>
+            </div>
+          )}
           <div className="detail-skill-card">
-            <strong>Encore 100% 组合必杀</strong>
-            {unit.partialCount && unit.partialUltimateSummary ? (
+            <strong>{isFallback ? 'Encore 100% 全体兜底必杀' : 'Encore 100% 组合必杀'}</strong>
+            {isFallback ? (
+              <div>
+                <KeywordText text="全员齐唱合击：对敌方全体造成 1.9 倍主唱攻击的必定暴击伤害，并为全队回复 15% 最大生命。" />
+              </div>
+            ) : unit.partialCount && unit.partialUltimateSummary ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                 <div style={{ fontWeight: partialMatched ? 700 : 400, color: partialMatched ? 'var(--accent-gold-ink)' : 'var(--ink-main)' }}>
                   ◐ {unit.partialCount}人初级：<KeywordText text={unit.partialUltimateSummary} />
@@ -636,13 +723,7 @@ export function UnitSynergyModal({
               onClose();
             }}
           >
-            {canActivate
-              ? canCastUltimate
-                ? partialMatched
-                  ? '发动初级组合必杀'
-                  : '发动组合必杀'
-                : 'Encore 尚未达到 100%'
-              : '未在出战/后援凑齐成员'}
+            {castLabel}
           </button>
         )}
       </div>
@@ -838,8 +919,24 @@ export function BattleInfoModal({
         <div className="scroll-inner" style={{ gap: 10 }}>
           {idol && idolCfg && (
             <div className="detail-skill-card">
-              <div className="synergy-item-head">
-                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', minWidth: 0 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <button
+                  type="button"
+                  className="icon-inspect-btn"
+                  onClick={() => {
+                    onClose();
+                    onInspectIdol(idol.id, idol.stars);
+                  }}
+                  aria-label={`查看 ${idolCfg.name} 详情`}
+                >
+                  <SpriteImg
+                    sprite={getIdolAssets(idol.id).portrait}
+                    alt={idolCfg.name}
+                    className="item-icon-frame"
+                    style={{ width: 42, height: 42, borderColor: CAMP_HEX[idolCfg.camp], borderWidth: 2 }}
+                  />
+                </button>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap', minWidth: 0, flex: 1 }}>
                   <strong style={{ minWidth: 0 }}>
                     {idolCfg.name} · {idolCfg.rpgClass} ★{idol.stars}
                   </strong>
@@ -853,18 +950,8 @@ export function BattleInfoModal({
                     {SPEC_SHORT[idolCfg.specialty]}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="pixel-btn btn-sm"
-                  onClick={() => {
-                    onClose();
-                    onInspectIdol(idol.id, idol.stars);
-                  }}
-                >
-                  详情
-                </button>
               </div>
-              <div style={{ marginTop: 4 }}>
+              <div style={{ marginTop: 6 }}>
                 生命 <span className={`num-readout ${getHpTextClass(idol.hp, idol.maxHp)}`}>{idol.hp}/{idol.maxHp}</span> · 攻击{' '}
                 <span className="num-readout">{idol.atk}</span>
                 {idol.atkBuffPct + idol.tempAtkBuffPct > 0
@@ -916,8 +1003,24 @@ export function BattleInfoModal({
           )}
 
           {targeted && (
-            <div className="detail-skill-card" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
-              <div style={{ minWidth: 0 }}>
+            <div className="detail-skill-card" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+              <button
+                type="button"
+                className="icon-inspect-btn"
+                onClick={() => {
+                  onClose();
+                  onInspectEnemy(targeted.configId);
+                }}
+                aria-label={`查看 ${targeted.name} 图鉴`}
+              >
+                <SpriteImg
+                  sprite={getEnemyAsset(targeted.configId)}
+                  alt={targeted.name}
+                  className="item-icon-frame"
+                  style={{ width: 42, height: 42, background: '#171336' }}
+                />
+              </button>
+              <div style={{ minWidth: 0, flex: 1 }}>
                 <strong>锁定：{targeted.name}</strong>
                 <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
                   HP {targeted.hp}/{targeted.maxHp} · 护盾 {targeted.armor}
@@ -937,16 +1040,6 @@ export function BattleInfoModal({
                   </div>
                 )}
               </div>
-              <button
-                type="button"
-                className="pixel-btn btn-sm"
-                onClick={() => {
-                  onClose();
-                  onInspectEnemy(targeted.configId);
-                }}
-              >
-                图鉴
-              </button>
             </div>
           )}
 
@@ -1904,6 +1997,7 @@ export function MasterTrainingModal({
   camp,
   cost,
   title,
+  onInspectIdol,
   onConfirm,
   onClose,
 }: {
@@ -1911,6 +2005,7 @@ export function MasterTrainingModal({
   camp?: Camp;
   cost: number;
   title: string;
+  onInspectIdol?: (id: IdolId, stars: 1 | 2 | 3) => void;
   onConfirm: (idolId: IdolId) => void;
   onClose: () => void;
 }) {
@@ -1973,12 +2068,19 @@ export function MasterTrainingModal({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <SpriteImg
-                        sprite={getIdolAssets(id).portrait}
-                        alt={cfg.name}
-                        className="item-icon-frame"
-                        style={{ width: 42, height: 42, borderColor: CAMP_BORDER_LIGHT[cfg.camp], borderWidth: 2 }}
-                      />
+                      <button
+                        type="button"
+                        className="icon-inspect-btn"
+                        onClick={() => onInspectIdol?.(id, entry.stars)}
+                        aria-label={`查看 ${cfg.name} 详情`}
+                      >
+                        <SpriteImg
+                          sprite={getIdolAssets(id).portrait}
+                          alt={cfg.name}
+                          className="item-icon-frame"
+                          style={{ width: 42, height: 42, borderColor: CAMP_BORDER_LIGHT[cfg.camp], borderWidth: 2 }}
+                        />
+                      </button>
                       <div>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
                           <strong style={{ fontSize: 13 }}>

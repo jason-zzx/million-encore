@@ -15,6 +15,7 @@ import {
   RelicDetailModal,
   ResonanceGuideModal,
   RunSummaryView,
+  SkillDetailModal,
   UnitSynergyModal,
 } from './components/DetailModals';
 import { GameIcon } from './components/GameIcons';
@@ -26,6 +27,7 @@ import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
 import type { SpriteId } from './data/atlasManifest.generated';
 import { getHpBarColor, getHpTextClass } from './utils/hpColor';
+import { useLongPress } from './utils/longPress';
 import { ACT_MAP } from './data/acts';
 import {
   getCardAsset,
@@ -76,6 +78,7 @@ import type {
   MapNode,
   MetaSaveData,
   RosterEntry,
+  RpgSkillConfig,
   RunState,
   Specialty,
   SpeedMode,
@@ -248,9 +251,11 @@ export function App() {
   const [inspectIdol, setInspectIdol] = useState<{ id: IdolId; stars: 1 | 2 | 3 } | null>(null);
   const [inspectRelicId, setInspectRelicId] = useState<string | null>(null);
   const [inspectCardId, setInspectCardId] = useState<string | null>(null);
+  const [inspectSkill, setInspectSkill] = useState<{ idolId: IdolId; skill: RpgSkillConfig } | null>(null);
   const [inspectEnemyId, setInspectEnemyId] = useState<EnemyId | null>(null);
-  const [inspectUnit, setInspectUnit] = useState<UnitSynergyConfig | null>(null);
+  const [inspectUnit, setInspectUnit] = useState<UnitSynergyConfig | 'fallback' | null>(null);
   const [inspectCamp, setInspectCamp] = useState<Camp | 'all' | null>(null);
+  const longPress = useLongPress();
 
   const [activeStory, setActiveStory] = useState<{
     scene: StoryScene;
@@ -777,6 +782,7 @@ export function App() {
         setLogModalOpen(false);
         setBattleInfoOpen(false);
         setBurstModalOpen(false);
+        setInspectSkill(null);
         setScreen('battle');
       });
     };
@@ -1399,6 +1405,40 @@ export function App() {
         ),
       )
     : undefined;
+
+  const renderPocketReplaceList = (
+    pocketCards: string[],
+    onReplace: (idx: number) => void,
+    suffix?: string,
+  ) => (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+      {pocketCards.map((oldCid, idx) => (
+        <button
+          key={`${oldCid}_${idx}`}
+          type="button"
+          className="pixel-btn choice-block-btn"
+          style={{ display: 'flex', alignItems: 'center', gap: 8 }}
+          {...longPress.bind(() => setInspectCardId(oldCid))}
+          onClick={() => onReplace(idx)}
+        >
+          <SpriteImg
+            sprite={getCardAsset(oldCid)}
+            alt={CARD_MAP[oldCid]?.name}
+            style={{ width: 26, height: 26, flexShrink: 0 }}
+          />
+          <div style={{ minWidth: 0 }}>
+            <div>
+              <strong>替换：{CARD_MAP[oldCid]?.name}</strong>
+              {suffix}
+            </div>
+            <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+              {CARD_MAP[oldCid]?.summary}
+            </div>
+          </div>
+        </button>
+      ))}
+    </div>
+  );
 
   return (
     <KeywordTooltipProvider>
@@ -2087,6 +2127,12 @@ export function App() {
                 speed={speed}
                 onSelectIdol={handleBattleIdolClick}
                 onSelectEnemy={(uid) => setBattle({ ...battle, selectedEnemyUid: uid })}
+                onInspectIdol={(id) => {
+                  const matched =
+                    battle.active.find((a) => a.id === id) ?? battle.bench.find((b) => b.id === id);
+                  setInspectIdol({ id, stars: matched?.stars ?? run.roster[id]?.stars ?? 1 });
+                }}
+                onInspectEnemy={(eid) => setInspectEnemyId(eid)}
               />
 
               {battleBanner && battlePhase !== 'victory_wait' && (
@@ -2346,9 +2392,13 @@ export function App() {
                     <button
                       key={idol.id}
                       type="button"
-                      disabled={idol.ko}
-                      onClick={() => handleBattleIdolClick(idol.id)}
-                      className={`pixel-btn idol-tab-btn ${
+                      aria-disabled={idol.ko}
+                      onClick={() => {
+                        if (idol.ko) return;
+                        handleBattleIdolClick(idol.id);
+                      }}
+                      {...longPress.bind(() => setInspectIdol({ id: idol.id, stars: idol.stars }))}
+                      className={`pixel-btn idol-tab-btn ${idol.ko ? 'is-disabled' : ''} ${
                         isReSrc ? 'reorder-picked' : battleIdol?.id === idol.id ? 'selected' : ''
                       }`}
                       style={{ borderTop: `3px solid ${CAMP_HEX[cfg.camp]}` }}
@@ -2480,8 +2530,7 @@ export function App() {
                   className={`pixel-btn ult-chip-btn ${
                     battle.encoreGauge >= 100 && battlePhase === 'player' ? 'ult-ready' : ''
                   }`}
-                  disabled={battle.encoreGauge < 100 || battlePhase !== 'player'}
-                  onClick={() => triggerChoreographedUltimate('fallback')}
+                  onClick={() => setInspectUnit('fallback')}
                 >
                   ★ 765 齐唱合击
                 </button>
@@ -2579,6 +2628,7 @@ export function App() {
                         type="button"
                         aria-disabled={!canCast}
                         className={`pixel-btn skill-cast-btn ${!canCast ? 'is-disabled' : ''}`}
+                        {...longPress.bind(() => setInspectSkill({ idolId: battleIdol.id, skill: sk }))}
                         onClick={() => {
                           if (!canCast) return;
                           handleBattleUpdate(
@@ -2638,6 +2688,7 @@ export function App() {
                         type="button"
                         className="pixel-btn choice-block-btn"
                         style={{ display: 'flex', alignItems: 'center', gap: 10 }}
+                        {...longPress.bind(() => setInspectCardId(cid))}
                         onClick={() => {
                           setPocketOpen(false);
                           handleBattleUpdate(
@@ -2697,6 +2748,7 @@ export function App() {
                         type="button"
                         className={`pixel-btn ${swapActiveIdx === idx ? 'pixel-btn-primary' : ''}`}
                         style={{ borderTop: `3px solid ${CAMP_HEX[aCfg.camp]}` }}
+                        {...longPress.bind(() => setInspectIdol({ id: a.id, stars: a.stars }))}
                         onClick={() => setSwapActiveIdx(idx)}
                       >
                         {aCfg.name}·{SPEC_SHORT[aCfg.specialty]} (<span className={getHpTextClass(a.hp, a.maxHp)}>{a.hp}/{a.maxHp}</span>)
@@ -2708,14 +2760,17 @@ export function App() {
                   {battle.bench.map((b, bIdx) => {
                     const bCfg = IDOL_MAP[b.id];
                     const bCampColor = CAMP_HEX[bCfg.camp];
+                    const swapBlocked = b.ko || (battle.freeSwapsLeft <= 0 && battle.ap < 1);
                     return (
                       <button
                         key={b.id}
                         type="button"
-                        disabled={b.ko || (battle.freeSwapsLeft <= 0 && battle.ap < 1)}
-                        className="pixel-btn choice-block-btn"
+                        aria-disabled={swapBlocked}
+                        className={`pixel-btn choice-block-btn ${swapBlocked ? 'is-disabled' : ''}`}
                         style={{ display: 'flex', alignItems: 'center', gap: 10, borderColor: bCampColor, borderLeft: `4px solid ${bCampColor}` }}
+                        {...longPress.bind(() => setInspectIdol({ id: b.id, stars: b.stars }))}
                         onClick={() => {
+                          if (swapBlocked) return;
                           setBenchModalOpen(false);
                           const outIdol = battle.active[swapActiveIdx];
                           handleBattleUpdate(swapBenchIdol(battle, swapActiveIdx, bIdx));
@@ -2850,12 +2905,19 @@ export function App() {
                   if (!rel) return null;
                   return (
                     <div key={rid} className="pixel-box recruit-option">
-                      <SpriteImg
-                        sprite={getRelicAsset(rid)}
-                        alt={rel.name}
-                        className="item-icon-frame"
-                        style={{ width: 48, height: 48, padding: 3 }}
-                      />
+                      <button
+                        type="button"
+                        className="icon-inspect-btn"
+                        onClick={() => setInspectRelicId(rid)}
+                        aria-label={`查看 ${rel.name} 详情`}
+                      >
+                        <SpriteImg
+                          sprite={getRelicAsset(rid)}
+                          alt={rel.name}
+                          className="item-icon-frame"
+                          style={{ width: 48, height: 48, padding: 3 }}
+                        />
+                      </button>
                       <div className="recruit-info-col">
                         <strong>{rel.name}</strong>
                         <span className="pixel-tag">{rel.rarity === 'rare' ? '稀有遗物' : '剧场遗物'}</span>
@@ -2899,12 +2961,19 @@ export function App() {
                   if (!card) return null;
                   return (
                     <div key={cid} className="pixel-box recruit-option">
-                      <SpriteImg
-                        sprite={getCardAsset(cid)}
-                        alt={card.name}
-                        className="item-icon-frame"
-                        style={{ width: 44, height: 44, padding: 3 }}
-                      />
+                      <button
+                        type="button"
+                        className="icon-inspect-btn"
+                        onClick={() => setInspectCardId(cid)}
+                        aria-label={`查看 ${card.name} 详情`}
+                      >
+                        <SpriteImg
+                          sprite={getCardAsset(cid)}
+                          alt={card.name}
+                          className="item-icon-frame"
+                          style={{ width: 44, height: 44, padding: 3 }}
+                        />
+                      </button>
                       <div className="recruit-info-col">
                         <strong>{card.name}</strong>
                         <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}><KeywordText text={card.summary} /></span>
@@ -2941,27 +3010,14 @@ export function App() {
                 <strong>
                   锦囊行囊已满 ({MAX_POCKET_CARDS}/{MAX_POCKET_CARDS})：选择要替换掉的旧锦囊，放入「{CARD_MAP[lootState.pendingCardToReplace]?.name}」
                 </strong>
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                  {run.pocketCards.map((oldCid, idx) => (
-                    <button
-                      key={`${oldCid}_${idx}`}
-                      type="button"
-                      className="pixel-btn choice-block-btn"
-                      style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                      onClick={() => {
-                        const updatedCards = run.pocketCards.map((c, i) =>
-                          i === idx ? lootState.pendingCardToReplace! : c,
-                        );
-                        updateRun({ ...run, pocketCards: updatedCards });
-                        setLootState(null);
-                        setScreen('map');
-                      }}
-                    >
-                      <SpriteImg sprite={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} style={{ width: 28, height: 28, flexShrink: 0 }} />
-                      <span>替换：{CARD_MAP[oldCid]?.name} — {CARD_MAP[oldCid]?.summary}</span>
-                    </button>
-                  ))}
-                </div>
+                {renderPocketReplaceList(run.pocketCards, (idx) => {
+                  const updatedCards = run.pocketCards.map((c, i) =>
+                    i === idx ? lootState.pendingCardToReplace! : c,
+                  );
+                  updateRun({ ...run, pocketCards: updatedCards });
+                  setLootState(null);
+                  setScreen('map');
+                })}
                 <button
                   type="button"
                   className="pixel-btn btn-sm"
@@ -3034,11 +3090,18 @@ export function App() {
                     className="pixel-box recruit-option"
                     style={{ borderColor: campColor, borderLeft: `4px solid ${campColor}` }}
                   >
-                    <SpriteImg
-                      sprite={getIdolAssets(id).portrait}
-                      alt={cfg.name}
-                      style={{ borderColor: campColor, borderWidth: 2 }}
-                    />
+                    <button
+                      type="button"
+                      className="icon-inspect-btn"
+                      onClick={() => setInspectIdol({ id, stars: nextStar as 1 | 2 | 3 })}
+                      aria-label={`查看 ${cfg.name} 详情`}
+                    >
+                      <SpriteImg
+                        sprite={getIdolAssets(id).portrait}
+                        alt={cfg.name}
+                        style={{ borderColor: campColor, borderWidth: 2 }}
+                      />
+                    </button>
                     <div className="recruit-info-col">
                       <strong>
                         {cfg.name} · {existing ? `升★${nextStar}` : 'NEW'}
@@ -3062,28 +3125,18 @@ export function App() {
                         {cfg.roleTag}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 6, marginTop: 2 }}>
-                      <button
-                        type="button"
-                        className="pixel-btn"
-                        style={{ fontSize: 11, padding: '4px 8px' }}
-                        onClick={() => setInspectIdol({ id, stars: nextStar as 1 | 2 | 3 })}
-                      >
-                        详情
-                      </button>
-                      <button
-                        type="button"
-                        className="pixel-btn pixel-btn-primary"
-                        style={{ fontSize: 11, padding: '4px 10px' }}
-                        onClick={() => {
-                          const nextRun = addIdolToRun(run, id);
-                          updateRun(nextRun);
-                          returnToMapFromRecruit(nextRun);
-                        }}
-                      >
-                        招募
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-primary"
+                      style={{ fontSize: 11, padding: '4px 10px', marginTop: 2 }}
+                      onClick={() => {
+                        const nextRun = addIdolToRun(run, id);
+                        updateRun(nextRun);
+                        returnToMapFromRecruit(nextRun);
+                      }}
+                    >
+                      招募
+                    </button>
                   </div>
                 );
               })}
@@ -3255,11 +3308,18 @@ export function App() {
                 const cost = Math.round(85 * priceMult);
                 return (
                   <div key={rid} className="pixel-box recruit-option" style={{ borderColor: campColor }}>
-                    <SpriteImg
-                      sprite={getIdolAssets(rid).portrait}
-                      alt={cfg.name}
-                      style={{ borderColor: campColor, borderWidth: 2 }}
-                    />
+                    <button
+                      type="button"
+                      className="icon-inspect-btn"
+                      onClick={() => setInspectIdol({ id: rid, stars: nextStar as 1 | 2 | 3 })}
+                      aria-label={`查看 ${cfg.name} 详情`}
+                    >
+                      <SpriteImg
+                        sprite={getIdolAssets(rid).portrait}
+                        alt={cfg.name}
+                        style={{ borderColor: campColor, borderWidth: 2 }}
+                      />
+                    </button>
                     <div className="recruit-info-col">
                       <strong>
                         {cfg.name} {isDup ? `★${nextStar}` : 'NEW'}
@@ -3268,29 +3328,19 @@ export function App() {
                         {cfg.rpgClass}
                       </span>
                     </div>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      <button
-                        type="button"
-                        className="pixel-btn"
-                        style={{ fontSize: 11, padding: '4px 7px' }}
-                        onClick={() => setInspectIdol({ id: rid, stars: nextStar as 1 | 2 | 3 })}
-                      >
-                        详情
-                      </button>
-                      <button
-                        type="button"
-                        className="pixel-btn pixel-btn-primary"
-                        style={{ fontSize: 11, padding: '4px 8px' }}
-                        disabled={run.funds < cost}
-                        onClick={() => {
-                          const next = addIdolToRun(spendGold(run, cost), rid);
-                          updateRun(next);
-                          setShopItems((s) => ({ ...s, recruits: s.recruits.filter((x) => x !== rid) }));
-                        }}
-                      >
-                        {cost}G
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-primary"
+                      style={{ fontSize: 11, padding: '4px 8px' }}
+                      disabled={run.funds < cost}
+                      onClick={() => {
+                        const next = addIdolToRun(spendGold(run, cost), rid);
+                        updateRun(next);
+                        setShopItems((s) => ({ ...s, recruits: s.recruits.filter((x) => x !== rid) }));
+                      }}
+                    >
+                      {cost}G
+                    </button>
                   </div>
                 );
               })}
@@ -3344,43 +3394,40 @@ export function App() {
                 const cost = Math.round(rel.shopPrice * priceMult);
                 return (
                   <div key={relId} className="pixel-box recruit-option">
-                    <SpriteImg
-                      sprite={getRelicAsset(relId)}
-                      alt={rel.name}
-                      className="item-icon-frame"
-                      style={{ width: 44, height: 44, padding: 3 }}
-                    />
+                    <button
+                      type="button"
+                      className="icon-inspect-btn"
+                      onClick={() => setInspectRelicId(relId)}
+                      aria-label={`查看 ${rel.name} 详情`}
+                    >
+                      <SpriteImg
+                        sprite={getRelicAsset(relId)}
+                        alt={rel.name}
+                        className="item-icon-frame"
+                        style={{ width: 44, height: 44, padding: 3 }}
+                      />
+                    </button>
                     <div className="recruit-info-col">
                       <strong>遗物 · {rel.name}</strong>
                       <span className="shop-item-desc"><KeywordText text={rel.summary} /></span>
                     </div>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      <button
-                        type="button"
-                        className="pixel-btn show-mobile-inline"
-                        style={{ fontSize: 11, padding: '4px 7px' }}
-                        onClick={() => setInspectRelicId(relId)}
-                      >
-                        详情
-                      </button>
-                      <button
-                        type="button"
-                        className="pixel-btn pixel-btn-primary"
-                        style={{ fontSize: 11, padding: '4px 8px' }}
-                        disabled={run.funds < cost}
-                        onClick={() => {
-                          updateMeta((m) => ({
-                            ...m,
-                            seenRelics: Array.from(new Set([...m.seenRelics, rel.id])),
-                          }));
-                          const withRelic = applyRelicAcquisitionToRun(spendGold(run, cost), rel.id);
-                          updateRun(withRelic);
-                          setShopItems((s) => ({ ...s, relics: s.relics.filter((x) => x !== relId) }));
-                        }}
-                      >
-                        {cost}G
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-primary"
+                      style={{ fontSize: 11, padding: '4px 8px' }}
+                      disabled={run.funds < cost}
+                      onClick={() => {
+                        updateMeta((m) => ({
+                          ...m,
+                          seenRelics: Array.from(new Set([...m.seenRelics, rel.id])),
+                        }));
+                        const withRelic = applyRelicAcquisitionToRun(spendGold(run, cost), rel.id);
+                        updateRun(withRelic);
+                        setShopItems((s) => ({ ...s, relics: s.relics.filter((x) => x !== relId) }));
+                      }}
+                    >
+                      {cost}G
+                    </button>
                   </div>
                 );
               })}
@@ -3390,53 +3437,50 @@ export function App() {
                 const cost = Math.round(card.shopPrice * priceMult);
                 return (
                   <div key={`${cid}_${idx}`} className="pixel-box recruit-option">
-                    <SpriteImg
-                      sprite={getCardAsset(cid)}
-                      alt={card.name}
-                      className="item-icon-frame"
-                      style={{ width: 44, height: 44, padding: 3 }}
-                    />
+                    <button
+                      type="button"
+                      className="icon-inspect-btn"
+                      onClick={() => setInspectCardId(cid)}
+                      aria-label={`查看 ${card.name} 详情`}
+                    >
+                      <SpriteImg
+                        sprite={getCardAsset(cid)}
+                        alt={card.name}
+                        className="item-icon-frame"
+                        style={{ width: 44, height: 44, padding: 3 }}
+                      />
+                    </button>
                     <div className="recruit-info-col">
                       <strong>锦囊 · {card.name}</strong>
                       <span className="shop-item-desc"><KeywordText text={card.summary} /></span>
                     </div>
-                    <div style={{ display: 'flex', gap: 5 }}>
-                      <button
-                        type="button"
-                        className="pixel-btn show-mobile-inline"
-                        style={{ fontSize: 11, padding: '4px 7px' }}
-                        onClick={() => setInspectCardId(cid)}
-                      >
-                        详情
-                      </button>
-                      <button
-                        type="button"
-                        className="pixel-btn pixel-btn-primary"
-                        style={{ fontSize: 11, padding: '4px 8px' }}
-                        disabled={run.funds < cost}
-                        onClick={() => {
-                          if (run.pocketCards.length >= MAX_POCKET_CARDS) {
-                            setPendingShopCardPurchase({ cardId: card.id, shopIdx: idx, cost });
-                            return;
-                          }
-                          updateMeta((m) => ({
-                            ...m,
-                            seenCards: Array.from(new Set([...m.seenCards, card.id])),
-                          }));
-                          const nextRun = {
-                            ...spendGold(run, cost),
-                            pocketCards: [...run.pocketCards, card.id],
-                          };
-                          updateRun(nextRun);
-                          setShopItems((s) => ({
-                            ...s,
-                            cards: s.cards.filter((_, i) => i !== idx),
-                          }));
-                        }}
-                      >
-                        {cost}G
-                      </button>
-                    </div>
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-primary"
+                      style={{ fontSize: 11, padding: '4px 8px' }}
+                      disabled={run.funds < cost}
+                      onClick={() => {
+                        if (run.pocketCards.length >= MAX_POCKET_CARDS) {
+                          setPendingShopCardPurchase({ cardId: card.id, shopIdx: idx, cost });
+                          return;
+                        }
+                        updateMeta((m) => ({
+                          ...m,
+                          seenCards: Array.from(new Set([...m.seenCards, card.id])),
+                        }));
+                        const nextRun = {
+                          ...spendGold(run, cost),
+                          pocketCards: [...run.pocketCards, card.id],
+                        };
+                        updateRun(nextRun);
+                        setShopItems((s) => ({
+                          ...s,
+                          cards: s.cards.filter((_, i) => i !== idx),
+                        }));
+                      }}
+                    >
+                      {cost}G
+                    </button>
                   </div>
                 );
               })}
@@ -3737,12 +3781,19 @@ export function App() {
                         gap: 10,
                       }}
                     >
-                      <SpriteImg
-                        sprite={getRelicAsset(eventOutcome.relicId)}
-                        alt={RELIC_MAP[eventOutcome.relicId].name}
-                        className="item-icon-frame"
-                        style={{ width: 40, height: 40, padding: 3, flexShrink: 0 }}
-                      />
+                      <button
+                        type="button"
+                        className="icon-inspect-btn"
+                        onClick={() => setInspectRelicId(eventOutcome.relicId!)}
+                        aria-label={`查看 ${RELIC_MAP[eventOutcome.relicId].name} 详情`}
+                      >
+                        <SpriteImg
+                          sprite={getRelicAsset(eventOutcome.relicId)}
+                          alt={RELIC_MAP[eventOutcome.relicId].name}
+                          className="item-icon-frame"
+                          style={{ width: 40, height: 40, padding: 3 }}
+                        />
+                      </button>
                       <div>
                         <strong>获得遗物：{RELIC_MAP[eventOutcome.relicId].name}</strong>
                         <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
@@ -3764,12 +3815,19 @@ export function App() {
                             gap: 10,
                           }}
                         >
-                          <SpriteImg
-                            sprite={getCardAsset(cid)}
-                            alt={CARD_MAP[cid]?.name}
-                            className="item-icon-frame"
-                            style={{ width: 32, height: 32, padding: 2, flexShrink: 0 }}
-                          />
+                          <button
+                            type="button"
+                            className="icon-inspect-btn"
+                            onClick={() => setInspectCardId(cid)}
+                            aria-label={`查看 ${CARD_MAP[cid]?.name ?? cid} 详情`}
+                          >
+                            <SpriteImg
+                              sprite={getCardAsset(cid)}
+                              alt={CARD_MAP[cid]?.name}
+                              className="item-icon-frame"
+                              style={{ width: 32, height: 32, padding: 2 }}
+                            />
+                          </button>
                           <div>
                             <strong>获得锦囊：{CARD_MAP[cid]?.name}</strong>
                             <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
@@ -3783,12 +3841,24 @@ export function App() {
 
                   {eventOutcome.upgradedIdolId && (
                     <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <SpriteImg
-                        sprite={getIdolAssets(eventOutcome.upgradedIdolId).portrait}
-                        alt={IDOL_MAP[eventOutcome.upgradedIdolId].name}
-                        className="item-icon-frame"
-                        style={{ width: 40, height: 40 }}
-                      />
+                      <button
+                        type="button"
+                        className="icon-inspect-btn"
+                        onClick={() =>
+                          setInspectIdol({
+                            id: eventOutcome.upgradedIdolId!,
+                            stars: run.roster[eventOutcome.upgradedIdolId!]?.stars ?? 1,
+                          })
+                        }
+                        aria-label={`查看 ${IDOL_MAP[eventOutcome.upgradedIdolId].name} 详情`}
+                      >
+                        <SpriteImg
+                          sprite={getIdolAssets(eventOutcome.upgradedIdolId).portrait}
+                          alt={IDOL_MAP[eventOutcome.upgradedIdolId].name}
+                          className="item-icon-frame"
+                          style={{ width: 40, height: 40 }}
+                        />
+                      </button>
                       <strong>
                         {IDOL_MAP[eventOutcome.upgradedIdolId].name} 当前星级：★
                         {run.roster[eventOutcome.upgradedIdolId]?.stars}
@@ -3829,6 +3899,7 @@ export function App() {
           camp={masterTrainingModal.camp}
           cost={masterTrainingModal.cost}
           title={masterTrainingModal.title}
+          onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
           onConfirm={(idolId) => {
             const paid = masterTrainingModal.cost > 0 ? spendGold(run, masterTrainingModal.cost) : run;
             const upgraded = grantStarUpToIdol(paid, idolId);
@@ -3873,34 +3944,24 @@ export function App() {
             <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
               选择要替换的现有锦囊（确认后扣费）：
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-              {run.pocketCards.map((oldCid, idx) => (
-                <button
-                  key={`${oldCid}_${idx}`}
-                  type="button"
-                  className="pixel-btn choice-block-btn"
-                  style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                  onClick={() => {
-                    const { cardId, shopIdx, cost } = pendingShopCardPurchase;
-                    updateMeta((m) => ({
-                      ...m,
-                      seenCards: Array.from(new Set([...m.seenCards, cardId])),
-                    }));
-                    const updatedCards = run.pocketCards.map((c, i) => (i === idx ? cardId : c));
-                    const nextRun = { ...spendGold(run, cost), pocketCards: updatedCards };
-                    updateRun(nextRun);
-                    setShopItems((s) => ({
-                      ...s,
-                      cards: s.cards.filter((_, i) => i !== shopIdx),
-                    }));
-                    setPendingShopCardPurchase(null);
-                  }}
-                >
-                  <SpriteImg sprite={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} style={{ width: 26, height: 26, flexShrink: 0 }} />
-                  <span>替换：{CARD_MAP[oldCid]?.name} — 扣除 {pendingShopCardPurchase.cost}G</span>
-                </button>
-              ))}
-            </div>
+            {renderPocketReplaceList(
+              run.pocketCards,
+              (idx) => {
+                const { cardId, shopIdx, cost } = pendingShopCardPurchase;
+                updateMeta((m) => ({
+                  ...m,
+                  seenCards: Array.from(new Set([...m.seenCards, cardId])),
+                }));
+                const updatedCards = run.pocketCards.map((c, i) => (i === idx ? cardId : c));
+                updateRun({ ...spendGold(run, cost), pocketCards: updatedCards });
+                setShopItems((s) => ({
+                  ...s,
+                  cards: s.cards.filter((_, i) => i !== shopIdx),
+                }));
+                setPendingShopCardPurchase(null);
+              },
+              `（扣除 ${pendingShopCardPurchase.cost}G）`,
+            )}
             <button
               type="button"
               className="pixel-btn pixel-btn-primary"
@@ -4012,26 +4073,11 @@ export function App() {
               <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                 选择 1 张现有锦囊替换，或放弃新锦囊折算为 +20G：
               </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                {run.pocketCards.map((oldCid, idx) => (
-                  <button
-                    key={`${oldCid}_${idx}`}
-                    type="button"
-                    className="pixel-btn choice-block-btn"
-                    style={{ display: 'flex', alignItems: 'center', gap: 8 }}
-                    onClick={() => {
-                      const updated = run.pocketCards.map((c, i) =>
-                        i === idx ? currentCardId : c,
-                      );
-                      updateRun({ ...run, pocketCards: updated });
-                      advanceQueue();
-                    }}
-                  >
-                    <SpriteImg sprite={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} style={{ width: 26, height: 26, flexShrink: 0 }} />
-                    <span>替换：{CARD_MAP[oldCid]?.name}</span>
-                  </button>
-                ))}
-              </div>
+              {renderPocketReplaceList(run.pocketCards, (idx) => {
+                const updated = run.pocketCards.map((c, i) => (i === idx ? currentCardId : c));
+                updateRun({ ...run, pocketCards: updated });
+                advanceQueue();
+              })}
               <button
                 type="button"
                 className="pixel-btn pixel-btn-primary"
@@ -4074,12 +4120,19 @@ export function App() {
               <strong>{pendingSudden.bonus.rewardLabel}</strong>
               {pendingSudden.rolledRelicId && RELIC_MAP[pendingSudden.rolledRelicId] && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-                  <SpriteImg
-                    sprite={getRelicAsset(pendingSudden.rolledRelicId)}
-                    alt={RELIC_MAP[pendingSudden.rolledRelicId].name}
-                    className="item-icon-frame"
-                    style={{ width: 38, height: 38, padding: 3, flexShrink: 0 }}
-                  />
+                  <button
+                    type="button"
+                    className="icon-inspect-btn"
+                    onClick={() => setInspectRelicId(pendingSudden.rolledRelicId!)}
+                    aria-label={`查看 ${RELIC_MAP[pendingSudden.rolledRelicId].name} 详情`}
+                  >
+                    <SpriteImg
+                      sprite={getRelicAsset(pendingSudden.rolledRelicId)}
+                      alt={RELIC_MAP[pendingSudden.rolledRelicId].name}
+                      className="item-icon-frame"
+                      style={{ width: 38, height: 38, padding: 3 }}
+                    />
+                  </button>
                   <div>
                     <strong>{RELIC_MAP[pendingSudden.rolledRelicId].name}</strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
@@ -4262,6 +4315,13 @@ export function App() {
       {inspectCardId && CARD_MAP[inspectCardId] && (
         <CardDetailModal card={CARD_MAP[inspectCardId]} onClose={() => setInspectCardId(null)} />
       )}
+      {inspectSkill && (
+        <SkillDetailModal
+          idolId={inspectSkill.idolId}
+          skill={inspectSkill.skill}
+          onClose={() => setInspectSkill(null)}
+        />
+      )}
       {inspectEnemyId && (
         <EnemyDetailModal
           enemyId={inspectEnemyId}
@@ -4303,12 +4363,13 @@ export function App() {
           unit={inspectUnit}
           ownedIds={sharedOwnedIds ?? new Set()}
           reserveIds={sharedReserveIds}
+          activeIdols={screen === 'battle' && battle ? battle.active : undefined}
           canCastUltimate={Boolean(
             screen === 'battle' && battle && battlePhase === 'player' && battle.encoreGauge >= 100,
           )}
           onCastUltimate={
             screen === 'battle' && battle
-              ? () => triggerChoreographedUltimate(inspectUnit.id)
+              ? () => triggerChoreographedUltimate(inspectUnit === 'fallback' ? 'fallback' : inspectUnit.id)
               : undefined
           }
           onClose={() => setInspectUnit(null)}

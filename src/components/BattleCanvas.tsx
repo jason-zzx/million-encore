@@ -1,10 +1,11 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { getEnemyAsset, getIdolAssets, getIdolStageSprite } from '../data/assetManifest';
 import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
-import type { BattleEvent, BattleState, IdolId, SpeedMode, VfxKind } from '../types/game';
+import type { BattleEvent, BattleState, EnemyId, IdolId, SpeedMode, VfxKind } from '../types/game';
 import { drawSprite, preloadSprites } from '../utils/atlasRuntime';
 import { getCanvasHpTextColor, getHpBarColor } from '../utils/hpColor';
+import { useLongPress } from '../utils/longPress';
 
 interface BattleCanvasProps {
   battle: BattleState;
@@ -14,6 +15,8 @@ interface BattleCanvasProps {
   speed: SpeedMode;
   onSelectIdol: (idolId: IdolId) => void;
   onSelectEnemy: (enemyUid: string) => void;
+  onInspectIdol?: (idolId: IdolId) => void;
+  onInspectEnemy?: (enemyId: EnemyId) => void;
 }
 
 interface FloatingText {
@@ -95,8 +98,11 @@ export function BattleCanvas({
   speed,
   onSelectIdol,
   onSelectEnemy,
+  onInspectIdol,
+  onInspectEnemy,
 }: BattleCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const longPress = useLongPress();
   const idolBoundsRef = useRef<
     { x: number; y: number; w: number; h: number; cx: number; cy: number; idolId: IdolId }[]
   >([]);
@@ -1335,31 +1341,60 @@ export function BattleCanvas({
     };
   }, []);
 
-  const handleClick = (e: React.MouseEvent<HTMLCanvasElement>) => {
+  const hitTestStage = (clientX: number, clientY: number) => {
     const canvas = canvasRef.current;
-    if (!canvas) return;
+    if (!canvas) return null;
     const rect = canvas.getBoundingClientRect();
-    const x = e.clientX - rect.left;
-    const y = e.clientY - rect.top;
+    const x = clientX - rect.left;
+    const y = clientY - rect.top;
 
     for (const eb of enemyBoundsRef.current) {
       if (x >= eb.x && x <= eb.x + eb.w && y >= eb.y && y <= eb.y + eb.h) {
-        onSelectEnemy(eb.uid);
-        return;
+        return { kind: 'enemy' as const, uid: eb.uid };
       }
     }
     for (const ib of idolBoundsRef.current) {
       if (x >= ib.x && x <= ib.x + ib.w && y >= ib.y && y <= ib.y + ib.h) {
-        onSelectIdol(ib.idolId);
-        return;
+        return { kind: 'idol' as const, idolId: ib.idolId };
       }
     }
+    return null;
+  };
+
+  const handlePointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+    const hit = hitTestStage(e.clientX, e.clientY);
+    if (!hit) return;
+    if (hit.kind === 'enemy') {
+      longPress.start(e, () => {
+        const configId = stateRef.current.battle.enemies.find((en) => en.uid === hit.uid)?.configId;
+        if (configId) onInspectEnemy?.(configId);
+      });
+      return;
+    }
+    longPress.start(e, () => onInspectIdol?.(hit.idolId));
+  };
+
+  const handleClick = (e: MouseEvent<HTMLCanvasElement>) => {
+    const hit = hitTestStage(e.clientX, e.clientY);
+    if (!hit) return;
+    if (hit.kind === 'enemy') {
+      onSelectEnemy(hit.uid);
+      return;
+    }
+    onSelectIdol(hit.idolId);
   };
 
   return (
     <canvas
       ref={canvasRef}
       className="stage-canvas pixel-img"
+      onPointerDown={handlePointerDown}
+      onPointerMove={longPress.onPointerMove}
+      onPointerUp={longPress.onPointerEnd}
+      onPointerCancel={longPress.onPointerEnd}
+      onPointerLeave={longPress.onPointerEnd}
+      onClickCapture={longPress.onClickCapture}
+      onContextMenu={longPress.onContextMenu}
       onClick={handleClick}
       aria-label="MILLION ENCORE Battle Arena"
     />

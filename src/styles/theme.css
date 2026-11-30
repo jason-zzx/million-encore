@@ -138,6 +138,8 @@
 *::after {
   box-sizing: border-box;
   user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -258,7 +260,8 @@ body,
 .pixel-btn:focus-visible,
 .starter-card:focus-visible,
 .party-mini-chip:focus-visible,
-.relic-icon-btn:focus-visible {
+.relic-icon-btn:focus-visible,
+.icon-inspect-btn:focus-visible {
   outline: 2px solid var(--accent-gold);
   outline-offset: 2px;
 }
@@ -1329,15 +1332,19 @@ button.pixel-tag {
   flex-wrap: nowrap;
 }
 
-.starter-idol-btn {
+.starter-idol-btn,
+.icon-inspect-btn {
   display: inline-flex;
-  flex-direction: column;
   align-items: center;
-  gap: 3px;
   background: transparent;
   border: none;
   padding: 0;
   cursor: pointer;
+}
+
+.starter-idol-btn {
+  flex-direction: column;
+  gap: 3px;
 }
 
 .starter-portrait-wrap {
@@ -1714,6 +1721,25 @@ button.pixel-tag {
 .relic-icon-btn:hover {
   border-color: var(--accent-gold);
   filter: brightness(1.06);
+}
+
+.icon-inspect-btn {
+  justify-content: center;
+  flex-shrink: 0;
+  border-radius: 8px;
+  line-height: 0;
+  transition: transform 0.12s ease, filter 0.12s ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .icon-inspect-btn:hover {
+    filter: brightness(1.07);
+    transform: translateY(-1px);
+  }
+}
+
+.icon-inspect-btn:active {
+  transform: translateY(1px);
 }
 
 .item-icon-frame {
@@ -2482,7 +2508,7 @@ button.pixel-tag {
     0 2px 0 rgba(5, 4, 14, 0.55);
 }
 
-.skill-cast-btn:active:not(:disabled) {
+.skill-cast-btn:active:not(:disabled):not(.is-disabled) {
   background: linear-gradient(180deg, #26214f 0%, #171436 100%);
   border-color: rgba(255, 255, 255, 0.38);
 }
