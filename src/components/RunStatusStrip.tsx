@@ -7,6 +7,7 @@ import { MAX_POCKET_CARDS } from '../engine/battleEngine';
 import type { Camp, IdolId, RunState, Specialty } from '../types/game';
 import { getHpTextClass } from '../utils/hpColor';
 import { KeywordText } from './KeywordText';
+import { SpriteImg } from './SpriteImg';
 
 const CAMP_BORDER_LIGHT: Record<Camp, string> = {
   princess: '#ff4d94',
@@ -57,10 +58,9 @@ export function RunStatusStrip({
                   style={{ borderColor: campColor, borderLeft: `3.5px solid ${campColor}` }}
                   onClick={() => onInspectIdol(id, entry.stars)}
                 >
-                  <img
-                    src={getIdolAssets(id).portrait}
+                  <SpriteImg
+                    sprite={getIdolAssets(id).portrait}
                     alt={cfg.name}
-                    className="pixel-img"
                     style={{ border: `1.5px solid ${campColor}` }}
                   />
                   <div style={{ textAlign: 'left' }}>
@@ -93,7 +93,7 @@ export function RunStatusStrip({
                     onClick={() => onInspectRelic(rid)}
                     aria-label={rel.name}
                   >
-                    <img src={getRelicAsset(rid)} alt={rel.name} className="pixel-img" />
+                    <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} />
                   </button>
                 );
               })}
@@ -162,10 +162,9 @@ export function RunStatusStrip({
                           onInspectIdol(id, entry.stars);
                         }}
                       >
-                        <img
-                          src={getIdolAssets(id).portrait}
+                        <SpriteImg
+                          sprite={getIdolAssets(id).portrait}
                           alt={cfg.name}
-                          className="pixel-img"
                           style={{ border: `1.5px solid ${campColor}` }}
                         />
                         <div style={{ textAlign: 'left' }}>
@@ -201,10 +200,10 @@ export function RunStatusStrip({
                           onInspectRelic(rid);
                         }}
                       >
-                        <img
-                          src={getRelicAsset(rid)}
+                        <SpriteImg
+                          sprite={getRelicAsset(rid)}
                           alt={rel.name}
-                          className="pixel-img item-icon-frame"
+                          className="item-icon-frame"
                           style={{ width: 20, height: 20 }}
                         />
                         <span>{rel.name}</span>
@@ -235,10 +234,10 @@ export function RunStatusStrip({
                             onInspectCard(cid);
                           }}
                         >
-                          <img
-                            src={getCardAsset(cid)}
+                          <SpriteImg
+                            sprite={getCardAsset(cid)}
                             alt={c.name}
-                            className="pixel-img item-icon-frame"
+                            className="item-icon-frame"
                             style={{ width: 20, height: 20 }}
                           />
                           <span>{c.name}</span>
@@ -286,10 +285,10 @@ export function RunStatusStrip({
                         onInspectCard(cid);
                       }}
                     >
-                      <img
-                        src={getCardAsset(cid)}
+                      <SpriteImg
+                        sprite={getCardAsset(cid)}
                         alt={c.name}
-                        className="pixel-img item-icon-frame"
+                        className="item-icon-frame"
                         style={{ width: 32, height: 32, flexShrink: 0 }}
                       />
                       <div>

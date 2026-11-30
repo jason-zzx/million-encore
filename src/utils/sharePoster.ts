@@ -4,11 +4,13 @@ import {
   getRelicAsset,
   getTrainingAsset,
 } from '../data/assetManifest';
+import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
 import { RELIC_MAP } from '../data/relics';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from '../data/synergies';
 import { computePartySynergies } from '../engine/battleEngine';
 import type { Camp, IdolId, RunState, Specialty } from '../types/game';
+import { drawSprite, preloadSprites } from './atlasRuntime';
 
 export const POSTER_W = 900;
 const CARD_X = 26;
@@ -239,16 +241,6 @@ function traceTicketCardPath(
   ctx.closePath();
 }
 
-function loadImageSafe(src: string): Promise<HTMLImageElement | null> {
-  return new Promise((resolve) => {
-    const img = new Image();
-    img.crossOrigin = 'anonymous';
-    img.onload = () => resolve(img);
-    img.onerror = () => resolve(null);
-    img.src = src;
-  });
-}
-
 function drawRoundedRect(
   ctx: CanvasRenderingContext2D,
   x: number,
@@ -292,18 +284,17 @@ function formatDateStamp(): string {
   return `${y}.${m}.${day}`;
 }
 
-function drawPixelImage(
+function drawPixelSprite(
   ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement | null,
+  spriteId: SpriteId,
   x: number,
   y: number,
   w: number,
   h: number,
 ) {
-  if (!img) return;
   const prev = ctx.imageSmoothingEnabled;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(img, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  drawSprite(ctx, spriteId, Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   ctx.imageSmoothingEnabled = prev;
 }
 
@@ -330,34 +321,13 @@ export async function downloadRunSharePoster(
     ),
   ];
 
-  const [activeSpriteEntries, portraitEntries, campEntries, relicEntries] = await Promise.all([
-    Promise.all(
-      activeIds.map(async (id) => {
-        const spriteUrl = getIdolStageSprite(id, true, id === 'anna');
-        return [id, await loadImageSafe(spriteUrl)] as const;
-      }),
-    ),
-    Promise.all(
-      benchAndReserveIds.map(async (id) => {
-        return [id, await loadImageSafe(getIdolAssets(id).portrait)] as const;
-      }),
-    ),
-    Promise.all(
-      (['princess', 'fairy', 'angel'] as Camp[]).map(async (camp) => {
-        return [camp, await loadImageSafe(getTrainingAsset(camp))] as const;
-      }),
-    ),
-    Promise.all(
-      run.relicIds.map(async (rid) => {
-        return [rid, await loadImageSafe(getRelicAsset(rid))] as const;
-      }),
-    ),
-  ]);
-
-  const activeSprites = new Map(activeSpriteEntries);
-  const portraits = new Map(portraitEntries);
-  const campIcons = new Map(campEntries);
-  const relicIcons = new Map(relicEntries);
+  const neededSprites: SpriteId[] = [
+    ...activeIds.map((id) => getIdolStageSprite(id, true, id === 'anna')),
+    ...benchAndReserveIds.map((id) => getIdolAssets(id).portrait),
+    ...(['princess', 'fairy', 'angel'] as Camp[]).map((camp) => getTrainingAsset(camp)),
+    ...run.relicIds.map((rid) => getRelicAsset(rid)),
+  ];
+  await preloadSprites(neededSprites);
 
   const { campCounts, activeUnitIds, partialUnitIds } = computePartySynergies(
     run.activeOrder,
@@ -614,8 +584,7 @@ export async function downloadRunSharePoster(
     ctx.fill();
     ctx.stroke();
 
-    const sprite = activeSprites.get(id) ?? null;
-    drawPixelImage(ctx, sprite, cx - 58, stageY + 98, 116, 116);
+    drawPixelSprite(ctx, getIdolStageSprite(id, true, id === 'anna'), cx - 58, stageY + 98, 116, 116);
 
     const starsStr = '★'.repeat(entry?.stars ?? 1);
     ctx.font = `900 15px ${FONT_SANS}`;
@@ -682,7 +651,7 @@ export async function downloadRunSharePoster(
       ctx.fill();
       ctx.stroke();
 
-      drawPixelImage(ctx, portraits.get(bid) ?? null, bx + 2, by + 2, chipSize - 4, chipSize - 4);
+      drawPixelSprite(ctx, getIdolAssets(bid).portrait, bx + 2, by + 2, chipSize - 4, chipSize - 4);
 
       ctx.fillStyle = 'rgba(12, 10, 28, 0.88)';
       drawRoundedRect(ctx, bx + chipSize - 24, by + chipSize - 16, 24, 16, 4);
@@ -737,7 +706,7 @@ export async function downloadRunSharePoster(
       ctx.stroke();
 
       if (b.campIcon) {
-        drawPixelImage(ctx, campIcons.get(b.campIcon) ?? null, bx + 8, by + 6, 24, 24);
+        drawPixelSprite(ctx, getTrainingAsset(b.campIcon), bx + 8, by + 6, 24, 24);
       }
       ctx.font = `800 13.5px ${FONT_SANS}`;
       ctx.fillStyle = b.ink;
@@ -785,9 +754,9 @@ export async function downloadRunSharePoster(
       ctx.stroke();
 
       const pad = 7;
-      drawPixelImage(
+      drawPixelSprite(
         ctx,
-        relicIcons.get(rid) ?? null,
+        getRelicAsset(rid),
         tx + pad,
         ty + pad,
         tileSize - pad * 2,

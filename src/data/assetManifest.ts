@@ -1,24 +1,37 @@
+import castleMapUrl from '../assets/maps/castle.png';
+import courtyardMapUrl from '../assets/maps/courtyard.png';
+import riftMapUrl from '../assets/maps/rift.png';
+import tokusatsuMapUrl from '../assets/maps/tokusatsu.png';
+import titleBgUrl from '../assets/ui/title_bg.png';
 import type { AudioManifest, Camp, EnemyId, IdolAssetPaths, IdolId, UnitId } from '../types/game';
+import type { SpriteId } from './atlasManifest.generated';
+
+const MAP_BACKGROUNDS = {
+  courtyard: courtyardMapUrl,
+  tokusatsu: tokusatsuMapUrl,
+  castle: castleMapUrl,
+  rift: riftMapUrl,
+} as const;
 
 /**
- * Decoupled asset path resolvers.
- * Replace any PNG inside public/assets/idols/<id>/ or public/assets/enemies/ without changing code.
+ * Decoupled sprite ID & hashed background resolvers.
+ * Replace any PNG inside assets/sprites/ and run `pnpm build:atlases`,
+ * or replace backgrounds inside src/assets/.
  */
 export function getIdolAssets(idolId: IdolId): IdolAssetPaths {
-  const base = `/assets/idols/${idolId}`;
   if (idolId === 'anna') {
     return {
-      stageIdle: `${base}/stage-idle.png`,
-      stageAppeal: `${base}/stage-appeal.png`,
-      stageOnIdle: `${base}/stage-on-idle.png`,
-      stageOnAppeal: `${base}/stage-on-appeal.png`,
-      portrait: `${base}/portrait.png`,
+      stageIdle: 'idols/anna/stage-idle',
+      stageAppeal: 'idols/anna/stage-appeal',
+      stageOnIdle: 'idols/anna/stage-on-idle',
+      stageOnAppeal: 'idols/anna/stage-on-appeal',
+      portrait: 'idols/anna/portrait',
     };
   }
   return {
-    stageIdle: `${base}/stage-idle.png`,
-    stageAppeal: `${base}/stage-appeal.png`,
-    portrait: `${base}/portrait.png`,
+    stageIdle: `idols/${idolId}/stage-idle` as SpriteId,
+    stageAppeal: `idols/${idolId}/stage-appeal` as SpriteId,
+    portrait: `idols/${idolId}/portrait` as SpriteId,
   };
 }
 
@@ -26,7 +39,7 @@ export function getIdolStageSprite(
   idolId: IdolId,
   appeal = false,
   vividOn = false,
-): string {
+): SpriteId {
   const assets = getIdolAssets(idolId);
   if (idolId === 'anna' && vividOn) {
     return appeal
@@ -36,30 +49,30 @@ export function getIdolStageSprite(
   return appeal ? assets.stageAppeal : assets.stageIdle;
 }
 
-export function getEnemyAsset(enemyId: EnemyId): string {
-  return `/assets/enemies/${enemyId}.png`;
+export function getEnemyAsset(enemyId: EnemyId): SpriteId {
+  return `enemies/${enemyId}` as SpriteId;
 }
 
-export function getRelicAsset(relicId: string): string {
-  return `/assets/relics/${relicId}.png`;
+export function getRelicAsset(relicId: string): SpriteId {
+  return `relics/${relicId}` as SpriteId;
 }
 
-export function getCardAsset(cardId: string): string {
-  return `/assets/cards/${cardId}.png`;
+export function getCardAsset(cardId: string): SpriteId {
+  return `cards/${cardId}` as SpriteId;
 }
 
-export function getTrainingAsset(camp: Camp): string {
-  return `/assets/trainings/${camp}.png`;
+export function getTrainingAsset(camp: Camp): SpriteId {
+  return `trainings/${camp}` as SpriteId;
 }
 
 export function getMapBackgroundAsset(
   biomeKey: 'courtyard' | 'tokusatsu' | 'castle' | 'rift',
 ): string {
-  return `/assets/maps/${biomeKey}.png`;
+  return MAP_BACKGROUNDS[biomeKey];
 }
 
 export function getTitleBackgroundAsset(): string {
-  return '/assets/ui/title_bg.png';
+  return titleBgUrl;
 }
 
 /**

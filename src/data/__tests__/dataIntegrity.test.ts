@@ -4,7 +4,17 @@ import { describe, expect, it } from 'vitest';
 import { ABOUT_CONFIG } from '../aboutConfig';
 import { parseAboutRichText } from '../../components/GuideAndAboutModals';
 import { ACTS } from '../acts';
-import { getIdolStageSprite, getMapBackgroundAsset, getTitleBackgroundAsset } from '../assetManifest';
+import {
+  getCardAsset,
+  getEnemyAsset,
+  getIdolAssets,
+  getIdolStageSprite,
+  getMapBackgroundAsset,
+  getRelicAsset,
+  getTitleBackgroundAsset,
+  getTrainingAsset,
+} from '../assetManifest';
+import { ATLAS_FRAMES, ATLAS_PAGES, type SpriteId } from '../atlasManifest.generated';
 import { CARD_MAP, TACTICAL_CARDS } from '../cards';
 import { ENEMIES, ENEMY_MAP } from '../enemies';
 import { THEATER_EVENTS } from '../events';
@@ -158,12 +168,44 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
     expect(proMirai.lines[2].text).toContain('等等');
   });
 
-  it('has all 36 idol PNGs (64x64), 16 enemy PNGs, 32x32 item icons, and 4 map backgrounds on disk', () => {
-    const publicIdolsDir = path.resolve(process.cwd(), 'public/assets/idols');
+  it('has all source PNGs, packed <=1024x1024 atlases, synchronized manifest frames, and hashed background assets', () => {
+    const publicAssetsDir = path.resolve(process.cwd(), 'public/assets');
+    expect(fs.existsSync(publicAssetsDir)).toBe(false);
+
+    const spritesDir = path.resolve(process.cwd(), 'assets/sprites');
+    const atlasesDir = path.resolve(process.cwd(), 'src/assets/atlases');
+
+    const assertAtlasFrame = (spriteId: SpriteId, width: number, height: number) => {
+      const frame = ATLAS_FRAMES[spriteId];
+      expect(frame).toBeDefined();
+      expect(frame.w).toBe(width);
+      expect(frame.h).toBe(height);
+      const page = ATLAS_PAGES[frame.page];
+      expect(page).toBeDefined();
+      expect(frame.x).toBeGreaterThanOrEqual(0);
+      expect(frame.y).toBeGreaterThanOrEqual(0);
+      expect(frame.x + frame.w).toBeLessThanOrEqual(page.width);
+      expect(frame.y + frame.h).toBeLessThanOrEqual(page.height);
+    };
+
+    for (const page of Object.values(ATLAS_PAGES)) {
+      const pagePath = path.join(atlasesDir, page.file);
+      expect(fs.existsSync(pagePath)).toBe(true);
+      expect(page.width).toBeLessThanOrEqual(1024);
+      expect(page.height).toBeLessThanOrEqual(1024);
+      expect(readPngDimensions(pagePath)).toEqual({ width: page.width, height: page.height });
+    }
+
+    const sourcePngCount = fs
+      .readdirSync(spritesDir, { recursive: true })
+      .filter((f) => String(f).endsWith('.png')).length;
+    expect(Object.keys(ATLAS_FRAMES)).toHaveLength(sourcePngCount);
+
+    const idolsDir = path.join(spritesDir, 'idols');
     for (const idol of IDOLS) {
-      const idlePath = path.join(publicIdolsDir, idol.id, 'stage-idle.png');
-      const appealPath = path.join(publicIdolsDir, idol.id, 'stage-appeal.png');
-      const portraitPath = path.join(publicIdolsDir, idol.id, 'portrait.png');
+      const idlePath = path.join(idolsDir, idol.id, 'stage-idle.png');
+      const appealPath = path.join(idolsDir, idol.id, 'stage-appeal.png');
+      const portraitPath = path.join(idolsDir, idol.id, 'portrait.png');
 
       expect(fs.existsSync(idlePath)).toBe(true);
       expect(fs.existsSync(appealPath)).toBe(true);
@@ -173,66 +215,77 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
       expect(readPngDimensions(appealPath)).toEqual({ width: 64, height: 64 });
       expect(readPngDimensions(portraitPath)).toEqual({ width: 64, height: 64 });
 
+      const idolAssets = getIdolAssets(idol.id);
+      assertAtlasFrame(idolAssets.stageIdle, 64, 64);
+      assertAtlasFrame(idolAssets.stageAppeal, 64, 64);
+      assertAtlasFrame(idolAssets.portrait, 64, 64);
+
       if (idol.id === 'anna') {
-        const onIdlePath = path.join(publicIdolsDir, 'anna', 'stage-on-idle.png');
-        const onAppealPath = path.join(publicIdolsDir, 'anna', 'stage-on-appeal.png');
+        const onIdlePath = path.join(idolsDir, 'anna', 'stage-on-idle.png');
+        const onAppealPath = path.join(idolsDir, 'anna', 'stage-on-appeal.png');
         expect(fs.existsSync(onIdlePath)).toBe(true);
         expect(fs.existsSync(onAppealPath)).toBe(true);
         expect(readPngDimensions(onIdlePath)).toEqual({ width: 64, height: 64 });
         expect(readPngDimensions(onAppealPath)).toEqual({ width: 64, height: 64 });
-        expect(getIdolStageSprite('anna', false, false)).toBe('/assets/idols/anna/stage-idle.png');
-        expect(getIdolStageSprite('anna', true, false)).toBe('/assets/idols/anna/stage-appeal.png');
-        expect(getIdolStageSprite('anna', false, true)).toBe('/assets/idols/anna/stage-on-idle.png');
-        expect(getIdolStageSprite('anna', true, true)).toBe('/assets/idols/anna/stage-on-appeal.png');
+        expect(getIdolStageSprite('anna', false, false)).toBe('idols/anna/stage-idle');
+        expect(getIdolStageSprite('anna', true, false)).toBe('idols/anna/stage-appeal');
+        expect(getIdolStageSprite('anna', false, true)).toBe('idols/anna/stage-on-idle');
+        expect(getIdolStageSprite('anna', true, true)).toBe('idols/anna/stage-on-appeal');
+        assertAtlasFrame('idols/anna/stage-on-idle', 64, 64);
+        assertAtlasFrame('idols/anna/stage-on-appeal', 64, 64);
       }
     }
 
-    const publicEnemiesDir = path.resolve(process.cwd(), 'public/assets/enemies');
+    const enemiesDir = path.join(spritesDir, 'enemies');
     expect(ENEMIES).toHaveLength(16);
     for (const enemy of ENEMIES) {
       expect(enemy.flavorBio.length).toBeGreaterThan(10);
       expect(enemy.battleLines.length).toBeGreaterThanOrEqual(2);
-      const enemyPath = path.join(publicEnemiesDir, `${enemy.id}.png`);
+      const enemyPath = path.join(enemiesDir, `${enemy.id}.png`);
       expect(fs.existsSync(enemyPath)).toBe(true);
       expect(readPngDimensions(enemyPath)).toEqual({
         width: enemy.spriteSize,
         height: enemy.spriteSize,
       });
+      assertAtlasFrame(getEnemyAsset(enemy.id), enemy.spriteSize, enemy.spriteSize);
     }
 
-    const publicRelicsDir = path.resolve(process.cwd(), 'public/assets/relics');
+    const relicsDir = path.join(spritesDir, 'relics');
     for (const relic of RELICS) {
-      const iconPath = path.join(publicRelicsDir, `${relic.id}.png`);
+      const iconPath = path.join(relicsDir, `${relic.id}.png`);
       expect(fs.existsSync(iconPath)).toBe(true);
       expect(readPngDimensions(iconPath)).toEqual({ width: 32, height: 32 });
+      assertAtlasFrame(getRelicAsset(relic.id), 32, 32);
     }
 
-    const publicCardsDir = path.resolve(process.cwd(), 'public/assets/cards');
+    const cardsDir = path.join(spritesDir, 'cards');
     for (const card of TACTICAL_CARDS) {
-      const iconPath = path.join(publicCardsDir, `${card.id}.png`);
+      const iconPath = path.join(cardsDir, `${card.id}.png`);
       expect(fs.existsSync(iconPath)).toBe(true);
       expect(readPngDimensions(iconPath)).toEqual({ width: 32, height: 32 });
+      assertAtlasFrame(getCardAsset(card.id), 32, 32);
     }
 
-    const publicTrainingsDir = path.resolve(process.cwd(), 'public/assets/trainings');
+    const trainingsDir = path.join(spritesDir, 'trainings');
     for (const camp of ['princess', 'fairy', 'angel'] as const) {
-      const iconPath = path.join(publicTrainingsDir, `${camp}.png`);
+      const iconPath = path.join(trainingsDir, `${camp}.png`);
       expect(fs.existsSync(iconPath)).toBe(true);
       expect(readPngDimensions(iconPath)).toEqual({ width: 32, height: 32 });
+      assertAtlasFrame(getTrainingAsset(camp), 32, 32);
     }
 
-    const publicDir = path.resolve(process.cwd(), 'public');
+    const srcAssetsDir = path.resolve(process.cwd(), 'src/assets');
     for (const biome of ['courtyard', 'tokusatsu', 'castle', 'rift'] as const) {
-      const relUrl = getMapBackgroundAsset(biome).replace(/^\//, '');
-      const mapPath = path.join(publicDir, relUrl);
+      const mapPath = path.join(srcAssetsDir, 'maps', `${biome}.png`);
       expect(fs.existsSync(mapPath)).toBe(true);
       expect(readPngDimensions(mapPath)).toEqual({ width: 480, height: 270 });
+      expect(getMapBackgroundAsset(biome).length).toBeGreaterThan(0);
     }
 
-    const titleBgRel = getTitleBackgroundAsset().replace(/^\//, '');
-    const titleBgPath = path.join(publicDir, titleBgRel);
+    const titleBgPath = path.join(srcAssetsDir, 'ui', 'title_bg.png');
     expect(fs.existsSync(titleBgPath)).toBe(true);
     expect(readPngDimensions(titleBgPath)).toEqual({ width: 1280, height: 720 });
+    expect(getTitleBackgroundAsset().length).toBeGreaterThan(0);
   });
 
   it('has valid configurable ABOUT_CONFIG metadata and parses markdown/bare links', () => {

@@ -32,6 +32,7 @@ import { getHpTextClass } from '../utils/hpColor';
 import { computeRunGrade, downloadRunSharePoster } from '../utils/sharePoster';
 import { GameIcon } from './GameIcons';
 import { KeywordText, KeywordTrigger } from './KeywordText';
+import { SpriteImg } from './SpriteImg';
 
 const CAMP_HEX: Record<Camp, string> = {
   princess: '#ff4d94',
@@ -84,7 +85,7 @@ export function IdolDetailModal({
   const hp = entry ? entry.hp : st.hp;
   const atk = st.atk + (entry?.bonusAtk ?? 0);
   const relatedUnits = UNIT_SYNERGIES.filter((u) => u.members.includes(idolId));
-  const stagePreviewSrc =
+  const stagePreviewSprite =
     idolId === 'anna'
       ? getIdolStageSprite('anna', false, annaFormOn)
       : getIdolAssets(idolId).stageIdle;
@@ -106,10 +107,10 @@ export function IdolDetailModal({
         </div>
         <div className="scroll-inner">
           <div className="idol-hero-box">
-            <img
-              src={getIdolAssets(idolId).portrait}
+            <SpriteImg
+              sprite={getIdolAssets(idolId).portrait}
               alt={idol.name}
-              className="pixel-img item-icon-frame"
+              className="item-icon-frame"
               style={{
                 width: 64,
                 height: 64,
@@ -131,10 +132,9 @@ export function IdolDetailModal({
                 onClick={() => setAnnaFormOn((v) => !v)}
                 aria-label={`切换望月杏奈 OFF/ON 形态预览（当前 ${annaFormOn ? 'ON' : 'OFF'}）`}
               >
-                <img
-                  src={stagePreviewSrc}
+                <SpriteImg
+                  sprite={stagePreviewSprite}
                   alt={`${idol.name} ${annaFormOn ? 'ON' : 'OFF'}`}
-                  className="pixel-img"
                   style={{ width: '100%', height: '100%', display: 'block' }}
                 />
                 <span
@@ -156,10 +156,10 @@ export function IdolDetailModal({
                 </span>
               </button>
             ) : (
-              <img
-                src={stagePreviewSrc}
+              <SpriteImg
+                sprite={stagePreviewSprite}
                 alt={idol.name}
-                className="pixel-img item-icon-frame"
+                className="item-icon-frame"
                 style={{
                   width: 64,
                   height: 64,
@@ -297,10 +297,9 @@ export function IdolDetailModal({
                                   : `${IDOL_MAP[m].name}（未招募）`
                             }
                           >
-                            <img
-                              src={getIdolAssets(m).portrait}
+                            <SpriteImg
+                              sprite={getIdolAssets(m).portrait}
                               alt={IDOL_MAP[m].name}
-                              className="pixel-img"
                             />
                             <span>{IDOL_MAP[m].name}</span>
                             {inReserve && <span className="synergy-reserve-badge">休</span>}
@@ -349,10 +348,10 @@ export function RelicDetailModal({
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <img
-            src={getRelicAsset(relic.id)}
+          <SpriteImg
+            sprite={getRelicAsset(relic.id)}
             alt={relic.name}
-            className="pixel-img item-icon-frame"
+            className="item-icon-frame"
             style={{
               width: 56,
               height: 56,
@@ -397,10 +396,10 @@ export function CardDetailModal({
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <img
-            src={getCardAsset(card.id)}
+          <SpriteImg
+            sprite={getCardAsset(card.id)}
             alt={card.name}
-            className="pixel-img item-icon-frame"
+            className="item-icon-frame"
             style={{
               width: 56,
               height: 56,
@@ -446,10 +445,9 @@ export function EnemyDetailModal({
         </div>
         <div className="scroll-inner">
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            <img
-              src={getEnemyAsset(enemyId)}
+            <SpriteImg
+              sprite={getEnemyAsset(enemyId)}
               alt={enemy.name}
-              className="pixel-img"
               style={{
                 width: 72,
                 height: 72,
@@ -567,10 +565,10 @@ export function UnitSynergyModal({
                     opacity: has || inReserve ? 1 : 0.36,
                   }}
                 >
-                  <img
-                    src={getIdolAssets(m).portrait}
+                  <SpriteImg
+                    sprite={getIdolAssets(m).portrait}
                     alt={IDOL_MAP[m].name}
-                    className="pixel-img item-icon-frame"
+                    className="item-icon-frame"
                     style={{
                       width: 48,
                       height: 48,
@@ -996,7 +994,7 @@ export function BattleInfoModal({
                     }}
                     aria-label={rel.name}
                   >
-                    <img src={getRelicAsset(rid)} alt={rel.name} className="pixel-img" />
+                    <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} />
                   </button>
                 );
               })}
@@ -1038,10 +1036,10 @@ export function PersonalBurstModal({
           </div>
         </div>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <img
-            src={getIdolAssets(idol.id).portrait}
+          <SpriteImg
+            sprite={getIdolAssets(idol.id).portrait}
             alt={cfg.name}
-            className="pixel-img item-icon-frame"
+            className="item-icon-frame"
             style={{ width: 54, height: 54, borderColor: CAMP_HEX[cfg.camp], flexShrink: 0 }}
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
@@ -1275,10 +1273,9 @@ export function FormationModal({
                     className="formation-idol-info"
                     onClick={() => onInspectIdol(id)}
                   >
-                    <img
-                      src={getIdolAssets(id).portrait}
+                    <SpriteImg
+                      sprite={getIdolAssets(id).portrait}
                       alt={cfg.name}
-                      className="pixel-img"
                       style={{ borderColor: campColor, borderWidth: 2 }}
                     />
                     <div>
@@ -1364,10 +1361,9 @@ export function FormationModal({
                       className="formation-idol-info"
                       onClick={() => onInspectIdol(id)}
                     >
-                      <img
-                        src={getIdolAssets(id).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(id).portrait}
                         alt={cfg.name}
-                        className="pixel-img"
                         style={{ borderColor: campColor, borderWidth: 2 }}
                       />
                       <div>
@@ -1422,10 +1418,9 @@ export function FormationModal({
                       className="formation-idol-info"
                       onClick={() => onInspectIdol(id)}
                     >
-                      <img
-                        src={getIdolAssets(id).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(id).portrait}
                         alt={cfg.name}
-                        className="pixel-img"
                         style={{ borderColor: campColor, borderWidth: 2 }}
                       />
                       <div>
@@ -1698,10 +1693,10 @@ export function RunSummaryView({
                     }}
                     aria-hidden="true"
                   />
-                  <img
-                    src={getIdolStageSprite(id, true, id === 'anna')}
+                  <SpriteImg
+                    sprite={getIdolStageSprite(id, true, id === 'anna')}
                     alt={cfg.name}
-                    className="pixel-img playbill-stage-sprite"
+                    className="playbill-stage-sprite"
                   />
                   <span
                     className="playbill-idol-pedestal"
@@ -1737,10 +1732,9 @@ export function RunSummaryView({
                       onClick={() => onInspectIdol(id)}
                       aria-label={`${cfg.name} ★${entry?.stars ?? 1}`}
                     >
-                      <img
-                        src={getIdolAssets(id).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(id).portrait}
                         alt={cfg.name}
-                        className="pixel-img"
                       />
                       <span className="playbill-bench-star">★{entry?.stars ?? 1}</span>
                     </button>
@@ -1768,10 +1762,9 @@ export function RunSummaryView({
                     style={{ borderColor: CAMP_BORDER_LIGHT[cs.camp] }}
                     onClick={() => onInspectCamp?.(cs.camp)}
                   >
-                    <img
-                      src={getTrainingAsset(cs.camp)}
+                    <SpriteImg
+                      sprite={getTrainingAsset(cs.camp)}
                       alt={cs.label}
-                      className="pixel-img"
                       style={{ width: 15, height: 15 }}
                     />
                     <span>
@@ -1831,10 +1824,9 @@ export function RunSummaryView({
                       aria-label={rel?.name ?? rid}
                       title={rel?.name}
                     >
-                      <img
-                        src={getRelicAsset(rid)}
+                      <SpriteImg
+                        sprite={getRelicAsset(rid)}
                         alt={rel?.name ?? rid}
-                        className="pixel-img"
                       />
                     </button>
                   );
@@ -1921,10 +1913,10 @@ export function MasterTrainingModal({
         <div className="section-heading">
           <div className="heading-title">
             {camp && (
-              <img
-                src={getTrainingAsset(camp)}
+              <SpriteImg
+                sprite={getTrainingAsset(camp)}
                 alt={campMeta?.label ?? camp}
-                className="pixel-img item-icon-frame"
+                className="item-icon-frame"
                 style={{ width: 24, height: 24, padding: 2, flexShrink: 0 }}
               />
             )}
@@ -1970,10 +1962,10 @@ export function MasterTrainingModal({
                 >
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
                     <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <img
-                        src={getIdolAssets(id).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(id).portrait}
                         alt={cfg.name}
-                        className="pixel-img item-icon-frame"
+                        className="item-icon-frame"
                         style={{ width: 42, height: 42, borderColor: CAMP_BORDER_LIGHT[cfg.camp], borderWidth: 2 }}
                       />
                       <div>

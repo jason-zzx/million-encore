@@ -21,8 +21,10 @@ import { GameIcon } from './components/GameIcons';
 import { AboutModal, GameplayGuideModal } from './components/GuideAndAboutModals';
 import { KeywordText, KeywordTooltipProvider, KeywordTrigger } from './components/KeywordText';
 import { RunStatusStrip } from './components/RunStatusStrip';
+import { SpriteImg } from './components/SpriteImg';
 import { StoryOverlay } from './components/StoryOverlay';
 import { TitleScreen } from './components/TitleScreen';
+import type { SpriteId } from './data/atlasManifest.generated';
 import { getHpBarColor, getHpTextClass } from './utils/hpColor';
 import { ACT_MAP } from './data/acts';
 import {
@@ -261,8 +263,8 @@ export function App() {
     title: string;
     subtitle: string;
     accentColor: string;
-    leftPortrait?: string;
-    rightPortrait?: string;
+    leftPortrait?: SpriteId;
+    rightPortrait?: SpriteId;
   } | null>(null);
   const [wipeOverlay, setWipeOverlay] = useState<{
     mode: 'battle_enter' | 'battle_exit';
@@ -466,8 +468,8 @@ export function App() {
       title: string;
       subtitle: string;
       accentColor: string;
-      leftPortrait?: string;
-      rightPortrait?: string;
+      leftPortrait?: SpriteId;
+      rightPortrait?: SpriteId;
     },
     durationMs: number,
   ) => {
@@ -1429,10 +1431,9 @@ export function App() {
       )}
       {starUpToast && (
         <div className="starup-toast">
-          <img
-            src={getIdolAssets(starUpToast.idolId).portrait}
+          <SpriteImg
+            sprite={getIdolAssets(starUpToast.idolId).portrait}
             alt={IDOL_MAP[starUpToast.idolId].name}
-            className="pixel-img"
           />
           <span>
             ★ 升星突破！{IDOL_MAP[starUpToast.idolId].name} 晋升 ★{starUpToast.stars}
@@ -1528,10 +1529,9 @@ export function App() {
                             setInspectRelicId(pack.starterRelicId);
                           }}
                         >
-                          <img
-                            src={getRelicAsset(pack.starterRelicId)}
+                          <SpriteImg
+                            sprite={getRelicAsset(pack.starterRelicId)}
                             alt={starterRelic.name}
-                            className="pixel-img"
                             style={{ width: 16, height: 16, flexShrink: 0 }}
                           />
                           <span>{starterRelic.name}</span>
@@ -1552,10 +1552,10 @@ export function App() {
                               }}
                             >
                               <span className="starter-portrait-wrap">
-                                <img
-                                  src={getIdolAssets(id).portrait}
+                                <SpriteImg
+                                  sprite={getIdolAssets(id).portrait}
                                   alt={iCfg.name}
-                                  className="mini-portrait pixel-img"
+                                  className="mini-portrait"
                                   style={{ borderColor: campColor, borderWidth: 2 }}
                                 />
                                 <span className={`starter-spec-badge badge-${iCfg.specialty}`}>
@@ -1661,7 +1661,7 @@ export function App() {
                     onClick={() => setInspectRelicId(rid)}
                     aria-label={rel.name}
                   >
-                    <img src={getRelicAsset(rid)} alt={rel.name} className="pixel-img" />
+                    <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} />
                   </button>
                 );
               })}
@@ -1692,10 +1692,9 @@ export function App() {
                     style={{ borderColor: campColor, borderLeft: `3.5px solid ${campColor}` }}
                     onClick={() => setInspectIdol({ id, stars: entry.stars })}
                   >
-                    <img
-                      src={getIdolAssets(id).portrait}
+                    <SpriteImg
+                      sprite={getIdolAssets(id).portrait}
                       alt={cfg.name}
-                      className="pixel-img"
                       style={{ border: `1.5px solid ${campColor}` }}
                     />
                     <div style={{ textAlign: 'left' }}>
@@ -1724,10 +1723,9 @@ export function App() {
                     style={{ borderColor: campColor, borderLeft: `3.5px solid ${campColor}` }}
                     onClick={() => setInspectIdol({ id, stars: entry.stars })}
                   >
-                    <img
-                      src={getIdolAssets(id).portrait}
+                    <SpriteImg
+                      sprite={getIdolAssets(id).portrait}
                       alt={cfg.name}
-                      className="pixel-img"
                       style={{ border: `1.5px solid ${campColor}` }}
                     />
                     <div style={{ textAlign: 'left' }}>
@@ -1758,10 +1756,9 @@ export function App() {
                       style={{ borderColor: campColor, borderLeft: `3.5px solid ${campColor}` }}
                       onClick={() => setInspectIdol({ id, stars: entry.stars })}
                     >
-                      <img
-                        src={getIdolAssets(id).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(id).portrait}
                         alt={cfg.name}
-                        className="pixel-img"
                         style={{ border: `1.5px solid ${campColor}` }}
                       />
                       <div style={{ textAlign: 'left' }}>
@@ -1850,7 +1847,7 @@ export function App() {
                       onClick={() => setInspectRelicId(rid)}
                       aria-label={rel.name}
                     >
-                      <img src={getRelicAsset(rid)} alt={rel.name} className="pixel-img" />
+                      <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} />
                     </button>
                   );
                 })}
@@ -1911,10 +1908,9 @@ export function App() {
                             setInspectIdol({ id, stars: entry.stars });
                           }}
                         >
-                          <img
-                            src={getIdolAssets(id).portrait}
+                          <SpriteImg
+                            sprite={getIdolAssets(id).portrait}
                             alt={cfg.name}
-                            className="pixel-img"
                             style={{ border: `1.5px solid ${campColor}` }}
                           />
                           <div style={{ textAlign: 'left' }}>
@@ -2013,7 +2009,7 @@ export function App() {
                             setInspectRelicId(rid);
                           }}
                         >
-                          <img src={getRelicAsset(rid)} alt={rel.name} className="pixel-img item-icon-frame" style={{ width: 20, height: 20 }} />
+                          <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} className="item-icon-frame" style={{ width: 20, height: 20 }} />
                           {rel.name}
                         </button>
                       );
@@ -2117,10 +2113,9 @@ export function App() {
                   {(stageAlertCutIn.leftPortrait || stageAlertCutIn.rightPortrait) && (
                     <div className="relief-cutin-portraits">
                       {stageAlertCutIn.leftPortrait && (
-                        <img
-                          src={stageAlertCutIn.leftPortrait}
+                        <SpriteImg
+                          sprite={stageAlertCutIn.leftPortrait}
                           alt=""
-                          className="pixel-img"
                           style={{
                             borderColor: stageAlertCutIn.accentColor,
                             opacity: stageAlertCutIn.kind === 'relief' ? 0.6 : 1,
@@ -2131,10 +2126,9 @@ export function App() {
                         <span style={{ color: '#6be0ff', fontWeight: 900, fontSize: 16 }}>➔</span>
                       )}
                       {stageAlertCutIn.rightPortrait && (
-                        <img
-                          src={stageAlertCutIn.rightPortrait}
+                        <SpriteImg
+                          sprite={stageAlertCutIn.rightPortrait}
                           alt=""
-                          className="pixel-img"
                           style={{ borderColor: stageAlertCutIn.accentColor }}
                         />
                       )}
@@ -2156,11 +2150,10 @@ export function App() {
                 >
                   <div className="cutin-portraits">
                     {cutInBanner.members.map((id) => (
-                      <img
+                      <SpriteImg
                         key={id}
-                        src={getIdolAssets(id).portrait}
+                        sprite={getIdolAssets(id).portrait}
                         alt={IDOL_MAP[id].name}
-                        className="pixel-img"
                       />
                     ))}
                   </div>
@@ -2218,7 +2211,7 @@ export function App() {
                         onClick={() => setInspectRelicId(rid)}
                         aria-label={rel.name}
                       >
-                        <img src={getRelicAsset(rid)} alt={rel.name} className="pixel-img" />
+                        <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} />
                       </button>
                     );
                   })}
@@ -2360,7 +2353,7 @@ export function App() {
                       }`}
                       style={{ borderTop: `3px solid ${CAMP_HEX[cfg.camp]}` }}
                     >
-                      <img src={getIdolAssets(idol.id).portrait} alt={cfg.name} className="pixel-img" />
+                      <SpriteImg sprite={getIdolAssets(idol.id).portrait} alt={cfg.name} />
                       <div style={{ minWidth: 48 }}>
                         <div style={{ fontWeight: 800, whiteSpace: 'nowrap' }}>
                           {isFront ? '🛡' : ''}
@@ -2652,10 +2645,10 @@ export function App() {
                           );
                         }}
                       >
-                        <img
-                          src={getCardAsset(cid)}
+                        <SpriteImg
+                          sprite={getCardAsset(cid)}
                           alt={card.name}
-                          className="pixel-img item-icon-frame"
+                          className="item-icon-frame"
                           style={{ width: 34, height: 34, flexShrink: 0 }}
                         />
                         <div style={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
@@ -2741,10 +2734,10 @@ export function App() {
                           );
                         }}
                       >
-                        <img
-                          src={getIdolAssets(b.id).portrait}
+                        <SpriteImg
+                          sprite={getIdolAssets(b.id).portrait}
                           alt={bCfg.name}
-                          className="pixel-img item-icon-frame"
+                          className="item-icon-frame"
                           style={{ width: 42, height: 42, flexShrink: 0, borderColor: bCampColor, borderWidth: 2 }}
                         />
                         <div>
@@ -2817,10 +2810,10 @@ export function App() {
                 }}
               >
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                  <img
-                    src={getTrainingAsset(lootState.trainingCamp)}
+                  <SpriteImg
+                    sprite={getTrainingAsset(lootState.trainingCamp)}
                     alt={lootState.trainingCamp}
-                    className="pixel-img item-icon-frame"
+                    className="item-icon-frame"
                     style={{ width: 34, height: 34, padding: 2 }}
                   />
                   <div>
@@ -2857,10 +2850,10 @@ export function App() {
                   if (!rel) return null;
                   return (
                     <div key={rid} className="pixel-box recruit-option">
-                      <img
-                        src={getRelicAsset(rid)}
+                      <SpriteImg
+                        sprite={getRelicAsset(rid)}
                         alt={rel.name}
-                        className="pixel-img item-icon-frame"
+                        className="item-icon-frame"
                         style={{ width: 48, height: 48, padding: 3 }}
                       />
                       <div className="recruit-info-col">
@@ -2906,10 +2899,10 @@ export function App() {
                   if (!card) return null;
                   return (
                     <div key={cid} className="pixel-box recruit-option">
-                      <img
-                        src={getCardAsset(cid)}
+                      <SpriteImg
+                        sprite={getCardAsset(cid)}
                         alt={card.name}
-                        className="pixel-img item-icon-frame"
+                        className="item-icon-frame"
                         style={{ width: 44, height: 44, padding: 3 }}
                       />
                       <div className="recruit-info-col">
@@ -2964,7 +2957,7 @@ export function App() {
                         setScreen('map');
                       }}
                     >
-                      <img src={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} className="pixel-img" style={{ width: 28, height: 28, flexShrink: 0 }} />
+                      <SpriteImg sprite={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} style={{ width: 28, height: 28, flexShrink: 0 }} />
                       <span>替换：{CARD_MAP[oldCid]?.name} — {CARD_MAP[oldCid]?.summary}</span>
                     </button>
                   ))}
@@ -3041,10 +3034,9 @@ export function App() {
                     className="pixel-box recruit-option"
                     style={{ borderColor: campColor, borderLeft: `4px solid ${campColor}` }}
                   >
-                    <img
-                      src={getIdolAssets(id).portrait}
+                    <SpriteImg
+                      sprite={getIdolAssets(id).portrait}
                       alt={cfg.name}
-                      className="pixel-img"
                       style={{ borderColor: campColor, borderWidth: 2 }}
                     />
                     <div className="recruit-info-col">
@@ -3197,10 +3189,10 @@ export function App() {
                     })
                   }
                 >
-                  <img
-                    src={getTrainingAsset('angel')}
+                  <SpriteImg
+                    sprite={getTrainingAsset('angel')}
                     alt="特别大师特训"
-                    className="pixel-img item-icon-frame"
+                    className="item-icon-frame"
                     style={{ width: 38, height: 38, padding: 3, flexShrink: 0 }}
                   />
                   <div>
@@ -3263,10 +3255,9 @@ export function App() {
                 const cost = Math.round(85 * priceMult);
                 return (
                   <div key={rid} className="pixel-box recruit-option" style={{ borderColor: campColor }}>
-                    <img
-                      src={getIdolAssets(rid).portrait}
+                    <SpriteImg
+                      sprite={getIdolAssets(rid).portrait}
                       alt={cfg.name}
-                      className="pixel-img"
                       style={{ borderColor: campColor, borderWidth: 2 }}
                     />
                     <div className="recruit-info-col">
@@ -3316,10 +3307,10 @@ export function App() {
                     className="pixel-box recruit-option"
                     style={{ borderColor: campMeta.color }}
                   >
-                    <img
-                      src={getTrainingAsset(camp)}
+                    <SpriteImg
+                      sprite={getTrainingAsset(camp)}
                       alt={campMeta.label}
-                      className="pixel-img item-icon-frame"
+                      className="item-icon-frame"
                       style={{ width: 44, height: 44, padding: 3, borderColor: campMeta.color }}
                     />
                       <div className="recruit-info-col">
@@ -3353,10 +3344,10 @@ export function App() {
                 const cost = Math.round(rel.shopPrice * priceMult);
                 return (
                   <div key={relId} className="pixel-box recruit-option">
-                    <img
-                      src={getRelicAsset(relId)}
+                    <SpriteImg
+                      sprite={getRelicAsset(relId)}
                       alt={rel.name}
-                      className="pixel-img item-icon-frame"
+                      className="item-icon-frame"
                       style={{ width: 44, height: 44, padding: 3 }}
                     />
                     <div className="recruit-info-col">
@@ -3399,10 +3390,10 @@ export function App() {
                 const cost = Math.round(card.shopPrice * priceMult);
                 return (
                   <div key={`${cid}_${idx}`} className="pixel-box recruit-option">
-                    <img
-                      src={getCardAsset(cid)}
+                    <SpriteImg
+                      sprite={getCardAsset(cid)}
                       alt={card.name}
-                      className="pixel-img item-icon-frame"
+                      className="item-icon-frame"
                       style={{ width: 44, height: 44, padding: 3 }}
                     />
                     <div className="recruit-info-col">
@@ -3498,10 +3489,10 @@ export function App() {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
-              <img
-                src={getIdolAssets(currentEvent.speakerId).portrait}
+              <SpriteImg
+                sprite={getIdolAssets(currentEvent.speakerId).portrait}
                 alt={IDOL_MAP[currentEvent.speakerId].name}
-                className="pixel-img item-icon-frame"
+                className="item-icon-frame"
                 style={{ width: 58, height: 58, flexShrink: 0 }}
               />
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.45 }}>{currentEvent.dialogue}</p>
@@ -3746,10 +3737,10 @@ export function App() {
                         gap: 10,
                       }}
                     >
-                      <img
-                        src={getRelicAsset(eventOutcome.relicId)}
+                      <SpriteImg
+                        sprite={getRelicAsset(eventOutcome.relicId)}
                         alt={RELIC_MAP[eventOutcome.relicId].name}
-                        className="pixel-img item-icon-frame"
+                        className="item-icon-frame"
                         style={{ width: 40, height: 40, padding: 3, flexShrink: 0 }}
                       />
                       <div>
@@ -3773,10 +3764,10 @@ export function App() {
                             gap: 10,
                           }}
                         >
-                          <img
-                            src={getCardAsset(cid)}
+                          <SpriteImg
+                            sprite={getCardAsset(cid)}
                             alt={CARD_MAP[cid]?.name}
-                            className="pixel-img item-icon-frame"
+                            className="item-icon-frame"
                             style={{ width: 32, height: 32, padding: 2, flexShrink: 0 }}
                           />
                           <div>
@@ -3792,10 +3783,10 @@ export function App() {
 
                   {eventOutcome.upgradedIdolId && (
                     <div style={{ marginTop: 8, display: 'flex', alignItems: 'center', gap: 8 }}>
-                      <img
-                        src={getIdolAssets(eventOutcome.upgradedIdolId).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(eventOutcome.upgradedIdolId).portrait}
                         alt={IDOL_MAP[eventOutcome.upgradedIdolId].name}
-                        className="pixel-img item-icon-frame"
+                        className="item-icon-frame"
                         style={{ width: 40, height: 40 }}
                       />
                       <strong>
@@ -3905,7 +3896,7 @@ export function App() {
                     setPendingShopCardPurchase(null);
                   }}
                 >
-                  <img src={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} className="pixel-img" style={{ width: 26, height: 26, flexShrink: 0 }} />
+                  <SpriteImg sprite={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} style={{ width: 26, height: 26, flexShrink: 0 }} />
                   <span>替换：{CARD_MAP[oldCid]?.name} — 扣除 {pendingShopCardPurchase.cost}G</span>
                 </button>
               ))}
@@ -4036,7 +4027,7 @@ export function App() {
                       advanceQueue();
                     }}
                   >
-                    <img src={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} className="pixel-img" style={{ width: 26, height: 26, flexShrink: 0 }} />
+                    <SpriteImg sprite={getCardAsset(oldCid)} alt={CARD_MAP[oldCid]?.name} style={{ width: 26, height: 26, flexShrink: 0 }} />
                     <span>替换：{CARD_MAP[oldCid]?.name}</span>
                   </button>
                 ))}
@@ -4071,10 +4062,10 @@ export function App() {
               </div>
             </div>
             <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-              <img
-                src={getIdolAssets(pendingSudden.bonus.speakerId).portrait}
+              <SpriteImg
+                sprite={getIdolAssets(pendingSudden.bonus.speakerId).portrait}
                 alt={IDOL_MAP[pendingSudden.bonus.speakerId].name}
-                className="pixel-img item-icon-frame"
+                className="item-icon-frame"
                 style={{ width: 64, height: 64, borderColor: 'var(--border-gold)', flexShrink: 0 }}
               />
               <p style={{ margin: 0, fontSize: 13, lineHeight: 1.5 }}>{pendingSudden.bonus.dialogue}</p>
@@ -4083,10 +4074,10 @@ export function App() {
               <strong>{pendingSudden.bonus.rewardLabel}</strong>
               {pendingSudden.rolledRelicId && RELIC_MAP[pendingSudden.rolledRelicId] && (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginTop: 8 }}>
-                  <img
-                    src={getRelicAsset(pendingSudden.rolledRelicId)}
+                  <SpriteImg
+                    sprite={getRelicAsset(pendingSudden.rolledRelicId)}
                     alt={RELIC_MAP[pendingSudden.rolledRelicId].name}
-                    className="pixel-img item-icon-frame"
+                    className="item-icon-frame"
                     style={{ width: 38, height: 38, padding: 3, flexShrink: 0 }}
                   />
                   <div>
@@ -4157,10 +4148,9 @@ export function App() {
                       }}
                       onClick={() => setInspectIdol({ id: idol.id, stars: 1 })}
                     >
-                      <img
-                        src={getIdolAssets(idol.id).portrait}
+                      <SpriteImg
+                        sprite={getIdolAssets(idol.id).portrait}
                         alt={idol.name}
-                        className="pixel-img"
                         style={{ borderColor: idol.camp === 'angel' ? '#eab308' : CAMP_HEX[idol.camp] }}
                       />
                       <span>{idol.name}</span>
@@ -4201,7 +4191,7 @@ export function App() {
                       style={{ opacity: unlocked ? 1 : 0.48, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
                       onClick={() => setInspectRelicId(rel.id)}
                     >
-                      <img src={getRelicAsset(rel.id)} alt={rel.name} className="pixel-img item-icon-frame" style={{ width: 22, height: 22 }} />
+                      <SpriteImg sprite={getRelicAsset(rel.id)} alt={rel.name} className="item-icon-frame" style={{ width: 22, height: 22 }} />
                       {rel.name}
                     </button>
                   );
@@ -4222,7 +4212,7 @@ export function App() {
                       style={{ opacity: unlocked ? 1 : 0.48, display: 'inline-flex', alignItems: 'center', gap: 5, fontSize: 12 }}
                       onClick={() => setInspectCardId(c.id)}
                     >
-                      <img src={getCardAsset(c.id)} alt={c.name} className="pixel-img item-icon-frame" style={{ width: 22, height: 22 }} />
+                      <SpriteImg sprite={getCardAsset(c.id)} alt={c.name} className="item-icon-frame" style={{ width: 22, height: 22 }} />
                       {c.name}
                     </button>
                   );
@@ -4243,7 +4233,7 @@ export function App() {
                       style={{ opacity: unlocked ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
                       onClick={() => setInspectEnemyId(enemy.id)}
                     >
-                      <img src={getEnemyAsset(enemy.id)} alt={enemy.name} className="pixel-img" style={{ width: 22, height: 22 }} />
+                      <SpriteImg sprite={getEnemyAsset(enemy.id)} alt={enemy.name} style={{ width: 22, height: 22 }} />
                       {enemy.name}
                     </button>
                   );

@@ -1,8 +1,10 @@
 import { useState } from 'react';
 import { getEnemyAsset, getIdolAssets } from '../data/assetManifest';
+import type { SpriteId } from '../data/atlasManifest.generated';
 import type { StoryScene } from '../data/story';
 import type { EnemyId, IdolId } from '../types/game';
 import { GameIcon } from './GameIcons';
+import { SpriteImg } from './SpriteImg';
 
 interface StoryOverlayProps {
   scene: StoryScene;
@@ -19,11 +21,11 @@ export function StoryOverlay({ scene, onFinish }: StoryOverlayProps) {
     return null;
   }
 
-  let portraitSrc: string | null = null;
+  let portraitSprite: SpriteId | null = null;
   if (current.speakerType === 'idol' && current.speakerId) {
-    portraitSrc = getIdolAssets(current.speakerId as IdolId).portrait;
+    portraitSprite = getIdolAssets(current.speakerId as IdolId).portrait;
   } else if (current.speakerType === 'enemy' && current.speakerId) {
-    portraitSrc = getEnemyAsset(current.speakerId as EnemyId);
+    portraitSprite = getEnemyAsset(current.speakerId as EnemyId);
   }
 
   const advance = () => {
@@ -62,11 +64,11 @@ export function StoryOverlay({ scene, onFinish }: StoryOverlayProps) {
           className={`story-line-card story-line-animate ${current.speakerType === 'narrator' ? 'narrator' : ''}`}
           onClick={advance}
         >
-          {portraitSrc && (
-            <img
-              src={portraitSrc}
+          {portraitSprite && (
+            <SpriteImg
+              sprite={portraitSprite}
               alt={current.speakerName ?? ''}
-              className="pixel-img story-portrait"
+              className="story-portrait"
             />
           )}
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, flex: 1, minWidth: 0 }}>

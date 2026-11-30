@@ -1,3 +1,5 @@
+import type { SpriteId } from '../data/atlasManifest.generated';
+
 export type Camp = 'princess' | 'fairy' | 'angel';
 export type Specialty = 'vocal' | 'dance' | 'visual';
 export type Difficulty = 'normal' | 'million_mix';
@@ -450,11 +452,11 @@ export interface MetaSaveData {
 }
 
 export interface IdolAssetPaths {
-  stageIdle: string;
-  stageAppeal: string;
-  stageOnIdle?: string;
-  stageOnAppeal?: string;
-  portrait: string;
+  stageIdle: SpriteId;
+  stageAppeal: SpriteId;
+  stageOnIdle?: SpriteId;
+  stageOnAppeal?: SpriteId;
+  portrait: SpriteId;
 }
 
 export interface AudioManifest {

@@ -6,7 +6,7 @@ import random
 from PIL import Image, ImageDraw
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-MAP_DIR = os.path.join(ROOT, "public", "assets", "maps")
+MAP_DIR = os.path.join(ROOT, "src", "assets", "maps")
 RAW_DIR = os.path.join(ROOT, "assets_raw")
 
 os.makedirs(MAP_DIR, exist_ok=True)

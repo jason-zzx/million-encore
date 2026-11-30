@@ -1,7 +1,9 @@
 import { useEffect, useRef } from 'react';
 import { getEnemyAsset, getIdolAssets, getIdolStageSprite } from '../data/assetManifest';
+import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
 import type { BattleEvent, BattleState, IdolId, SpeedMode, VfxKind } from '../types/game';
+import { drawSprite, preloadSprites } from '../utils/atlasRuntime';
 import { getCanvasHpTextColor, getHpBarColor } from '../utils/hpColor';
 
 interface BattleCanvasProps {
@@ -95,7 +97,6 @@ export function BattleCanvas({
   onSelectEnemy,
 }: BattleCanvasProps) {
   const canvasRef = useRef<HTMLCanvasElement | null>(null);
-  const imgCacheRef = useRef<Map<string, HTMLImageElement>>(new Map());
   const idolBoundsRef = useRef<
     { x: number; y: number; w: number; h: number; cx: number; cy: number; idolId: IdolId }[]
   >([]);
@@ -165,30 +166,20 @@ export function BattleCanvas({
     shakeRef.current = 0;
   }
 
-  // Preload sprites cleanly (including bench & Anna OFF/ON sprites so form switches render immediately)
+  // Preload atlas pages cleanly (including bench & Anna OFF/ON sprites so form switches render immediately)
   useEffect(() => {
+    const spriteIds: SpriteId[] = [];
     for (const a of [...battle.active, ...battle.bench]) {
       lastVividOnRef.current.set(a.id, a.vividOn);
       const assets = getIdolAssets(a.id);
-      const srcs = [assets.stageIdle, assets.stageAppeal, assets.stageOnIdle, assets.stageOnAppeal].filter(
-        (s): s is string => Boolean(s),
-      );
-      for (const src of srcs) {
-        if (!imgCacheRef.current.has(src)) {
-          const img = new Image();
-          img.src = src;
-          imgCacheRef.current.set(src, img);
-        }
-      }
+      spriteIds.push(assets.stageIdle, assets.stageAppeal);
+      if (assets.stageOnIdle) spriteIds.push(assets.stageOnIdle);
+      if (assets.stageOnAppeal) spriteIds.push(assets.stageOnAppeal);
     }
     for (const e of battle.enemies) {
-      const src = getEnemyAsset(e.configId);
-      if (!imgCacheRef.current.has(src)) {
-        const img = new Image();
-        img.src = src;
-        imgCacheRef.current.set(src, img);
-      }
+      spriteIds.push(getEnemyAsset(e.configId));
     }
+    void preloadSprites(spriteIds);
   }, [battle.active, battle.bench, battle.enemies]);
 
   // Enqueue newly emitted BattleEvents with clear 1x multi-effect spacing
@@ -867,18 +858,15 @@ export function BattleCanvas({
             ctx.fill();
           }
 
-          const src = getIdolStageSprite(idol.id, lungePulse > 0.2, idol.vividOn);
-          const img = imgCacheRef.current.get(src);
-          if (img && img.complete && img.naturalWidth > 0) {
-            ctx.save();
-            if (idol.ko) ctx.globalAlpha = 0.35;
-            else if (swapEnt && swapEnt.delay <= 0) ctx.globalAlpha = Math.min(1, 0.35 + enterEase * 0.65);
-            ctx.beginPath();
-            ctx.rect(drawX - 4, 0, idolSize + 8, baseY + 2);
-            ctx.clip();
-            ctx.drawImage(img, drawX, drawY, idolSize, idolSize);
-            ctx.restore();
-          }
+          const spriteId = getIdolStageSprite(idol.id, lungePulse > 0.2, idol.vividOn);
+          ctx.save();
+          if (idol.ko) ctx.globalAlpha = 0.35;
+          else if (swapEnt && swapEnt.delay <= 0) ctx.globalAlpha = Math.min(1, 0.35 + enterEase * 0.65);
+          ctx.beginPath();
+          ctx.rect(drawX - 4, 0, idolSize + 8, baseY + 2);
+          ctx.clip();
+          drawSprite(ctx, spriteId, drawX, drawY, idolSize, idolSize);
+          ctx.restore();
         }
 
         // HP & Shield Bar + HP/MaxHP Readout ABOVE Idol Name (#11)
@@ -938,20 +926,24 @@ export function BattleCanvas({
       // Render KO collapse animation for idols who just fell and were substituted
       for (const ka of koAnimRef.current.values()) {
         const prog = 1 - ka.life / ka.maxLife;
-        const img = imgCacheRef.current.get(getIdolStageSprite(ka.idolId, false, ka.vividOn));
-        if (img && img.complete && img.naturalWidth > 0) {
-          const ky = Math.round(ka.baseY - ka.size + prog * 14);
-          ctx.save();
-          ctx.globalAlpha = Math.max(0, 1 - prog);
-          ctx.translate(ka.cx, ky + ka.size / 2);
-          ctx.rotate(-0.18 * prog);
-          ctx.drawImage(img, -ka.size / 2, -ka.size / 2, ka.size, ka.size);
-          if (prog < 0.32) {
-            ctx.fillStyle = 'rgba(255, 77, 109, 0.5)';
-            ctx.fillRect(-ka.size / 2, -ka.size / 2, ka.size, ka.size);
-          }
-          ctx.restore();
+        const ky = Math.round(ka.baseY - ka.size + prog * 14);
+        ctx.save();
+        ctx.globalAlpha = Math.max(0, 1 - prog);
+        ctx.translate(ka.cx, ky + ka.size / 2);
+        ctx.rotate(-0.18 * prog);
+        const drawn = drawSprite(
+          ctx,
+          getIdolStageSprite(ka.idolId, false, ka.vividOn),
+          -ka.size / 2,
+          -ka.size / 2,
+          ka.size,
+          ka.size,
+        );
+        if (drawn && prog < 0.32) {
+          ctx.fillStyle = 'rgba(255, 77, 109, 0.5)';
+          ctx.fillRect(-ka.size / 2, -ka.size / 2, ka.size, ka.size);
         }
+        ctx.restore();
       }
 
       // 3. Right Side: Enemies & Bosses + Killing-Blow Death-Fade Preservation
@@ -994,17 +986,21 @@ export function BattleCanvas({
           }
           const fade = enemyDeathFadeRef.current.get(enemy.uid);
           if (fade && fade > 0) {
-            const img = imgCacheRef.current.get(getEnemyAsset(enemy.configId));
-            if (img && img.complete && img.naturalWidth > 0) {
-              ctx.save();
-              ctx.globalAlpha = Math.max(0, fade);
-              ctx.drawImage(img, drawX, drawY + Math.round((1 - fade) * 10), baseSize, baseSize);
-              if (fade > 0.65) {
-                ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
-                ctx.fillRect(drawX, drawY, baseSize, baseSize);
-              }
-              ctx.restore();
+            ctx.save();
+            ctx.globalAlpha = Math.max(0, fade);
+            const drawn = drawSprite(
+              ctx,
+              getEnemyAsset(enemy.configId),
+              drawX,
+              drawY + Math.round((1 - fade) * 10),
+              baseSize,
+              baseSize,
+            );
+            if (drawn && fade > 0.65) {
+              ctx.fillStyle = 'rgba(255, 255, 255, 0.45)';
+              ctx.fillRect(drawX, drawY, baseSize, baseSize);
             }
+            ctx.restore();
             const nextFade = fade - dt * 1.75 * st.speed;
             if (nextFade <= 0) enemyDeathFadeRef.current.delete(enemy.uid);
             else enemyDeathFadeRef.current.set(enemy.uid, nextFade);
@@ -1037,13 +1033,9 @@ export function BattleCanvas({
           ctx.stroke();
         }
 
-        const img = imgCacheRef.current.get(getEnemyAsset(enemy.configId));
-        if (img && img.complete && img.naturalWidth > 0) {
-          ctx.drawImage(img, drawX, drawY, baseSize, baseSize);
-          if (hitPulse > 0.4) {
-            ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
-            ctx.fillRect(drawX, drawY, baseSize, baseSize);
-          }
+        if (drawSprite(ctx, getEnemyAsset(enemy.configId), drawX, drawY, baseSize, baseSize) && hitPulse > 0.4) {
+          ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
+          ctx.fillRect(drawX, drawY, baseSize, baseSize);
         }
 
         // Next-Turn Enemy Intent Pill
