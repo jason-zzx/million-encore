@@ -434,7 +434,7 @@ export function App() {
     setStarUpToast({ idolId, stars });
     scheduleUi(() => {
       setStarUpToast((cur) => (cur?.idolId === idolId && cur.stars === stars ? null : cur));
-    }, 1550);
+    }, 1850);
   };
 
   const flashStageAlert = (
@@ -1435,6 +1435,8 @@ export function App() {
     </div>
   );
 
+  const starUpIdol = starUpToast ? IDOL_MAP[starUpToast.idolId] : null;
+
   return (
     <KeywordTooltipProvider>
     <div className={`game-shell ${screen === 'battle' ? 'mood-stage' : 'mood-theater'}`}>
@@ -1464,15 +1466,42 @@ export function App() {
           </div>
         </div>
       )}
-      {starUpToast && (
-        <div className="starup-toast">
+      {starUpToast && starUpIdol && (
+        <div
+          key={`${starUpToast.idolId}-${starUpToast.stars}`}
+          className={`starup-toast pixel-box${starUpToast.stars === 3 ? ' is-awakened' : ''}`}
+          style={{ borderLeftColor: CAMP_BORDER_LIGHT[starUpIdol.camp] }}
+          role="status"
+          aria-live="polite"
+        >
           <SpriteImg
             sprite={getIdolAssets(starUpToast.idolId).portrait}
-            alt={IDOL_MAP[starUpToast.idolId].name}
+            alt={starUpIdol.name}
+            className="starup-toast-portrait"
+            style={{ borderColor: CAMP_BORDER_LIGHT[starUpIdol.camp] }}
           />
-          <span>
-            ★ 升星突破！{IDOL_MAP[starUpToast.idolId].name} 晋升 ★{starUpToast.stars}
-          </span>
+          <div className="starup-toast-body">
+            <span className="starup-toast-kicker">
+              {starUpToast.stars === 3 ? `满星觉醒 · ${starUpIdol.star3Awakening.name}` : '升星突破'}
+            </span>
+            <strong className="starup-toast-name">{starUpIdol.name}</strong>
+          </div>
+          <div className="starup-toast-stars" aria-label={`${starUpToast.stars}星`}>
+            {([1, 2, 3] as const).map((n) => (
+              <GameIcon
+                key={n}
+                name="star"
+                size={13}
+                className={
+                  n > starUpToast.stars
+                    ? 'starup-star is-dim'
+                    : n === starUpToast.stars
+                      ? 'starup-star is-new'
+                      : 'starup-star'
+                }
+              />
+            ))}
+          </div>
         </div>
       )}
 

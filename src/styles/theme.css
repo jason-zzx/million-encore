@@ -2972,45 +2972,127 @@ button.pixel-tag {
   }
 }
 
-/* Star-Up Toast */
+/* Star-Up Banner */
 .starup-toast {
   position: fixed;
-  top: calc(16px + var(--screen-inset-top));
+  top: calc(14px + var(--screen-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 960;
   max-width: calc(100vw - 24px - var(--screen-inset-left) - var(--screen-inset-right));
   display: inline-flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px 14px;
-  border-radius: 99px;
-  background: linear-gradient(90deg, #3b1c5a, #854d0e);
-  color: #fef08a;
-  border: 2px solid #fde047;
-  box-shadow: 0 8px 26px rgba(0, 0, 0, 0.45);
-  font-size: 13px;
-  font-weight: 900;
-  white-space: nowrap;
+  gap: 9px;
+  padding: 7px 11px 7px 9px;
+  background: linear-gradient(180deg, #fffdf9 0%, #f6ebda 100%);
+  border-left-width: 4px;
   pointer-events: none;
-  animation: starupPop 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+  animation: starupBannerLife 1.85s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 
-.starup-toast img {
-  width: 28px;
-  height: 28px;
-  border-radius: 50%;
-  border: 1.5px solid #fde047;
+.starup-toast.is-awakened {
+  background: linear-gradient(180deg, #fffdf5 0%, #f8e9c6 100%);
+  border-color: var(--border-gold);
 }
 
-@keyframes starupPop {
+.starup-toast-portrait {
+  width: 36px;
+  height: 36px;
+  border-radius: 7px;
+  border: 1.5px solid;
+  background: #f5e6cc;
+  object-fit: contain;
+  flex-shrink: 0;
+}
+
+.starup-toast-body {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+  text-align: left;
+}
+
+.starup-toast-kicker {
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.6px;
+  line-height: 1.2;
+  color: var(--velvet);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.starup-toast.is-awakened .starup-toast-kicker {
+  color: var(--accent-gold-ink);
+}
+
+.starup-toast-name {
+  font-size: 13.5px;
+  font-weight: 900;
+  line-height: 1.25;
+  color: var(--ink-main);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.starup-toast-stars {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px 7px;
+  border-radius: 6px;
+  background: var(--callout-warm-bg);
+  border: 1.5px solid var(--border-gold);
+  flex-shrink: 0;
+}
+
+.starup-toast.is-awakened .starup-toast-stars {
+  background: var(--badge-active-bg);
+  border-color: var(--badge-active-border);
+}
+
+.starup-star {
+  color: #d97706;
+}
+
+.starup-star.is-dim {
+  color: var(--border-subtle);
+}
+
+.starup-star.is-new {
+  animation: starPipPop 0.36s 0.12s cubic-bezier(0.22, 1.4, 0.36, 1) both;
+}
+
+@keyframes starupBannerLife {
   0% {
     opacity: 0;
-    transform: translate(-50%, -14px) scale(0.9);
+    transform: translate(-50%, -12px) scale(0.96);
+  }
+  13% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  84% {
+    opacity: 1;
+    transform: translate(-50%, 0) scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: translate(-50%, -6px) scale(0.98);
+  }
+}
+
+@keyframes starPipPop {
+  0% {
+    opacity: 0.2;
+    transform: scale(0.5);
   }
   100% {
     opacity: 1;
-    transform: translate(-50%, 0) scale(1);
+    transform: scale(1);
   }
 }
 
@@ -4091,7 +4173,8 @@ button.pixel-tag {
   .victory-climax-banner,
   .sudden-modal-panel,
   .sudden-cutin-banner::after,
-  .starup-toast {
+  .starup-toast,
+  .starup-star.is-new {
     animation: none !important;
   }
 }
