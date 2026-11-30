@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { ABOUT_CONFIG } from '../data/aboutConfig';
 import { ACT_MAP } from '../data/acts';
 import {
   getCardAsset,
@@ -1882,6 +1883,16 @@ export function RunSummaryView({
               </span>
             </button>
           </div>
+
+          <a
+            href={ABOUT_CONFIG.publicUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="about-inline-link playbill-public-link"
+          >
+            <span>{ABOUT_CONFIG.publicUrl}</span>
+            <GameIcon name="external" size={12} />
+          </a>
         </footer>
       </div>
     </main>

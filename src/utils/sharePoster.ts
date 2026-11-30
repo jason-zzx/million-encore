@@ -1,3 +1,4 @@
+import { ABOUT_CONFIG } from '../data/aboutConfig';
 import {
   getIdolAssets,
   getIdolStageSprite,
@@ -180,7 +181,7 @@ export function computeSharePosterLayout(params: {
   // 4. Ticket Stub & Dynamic Height (keeps 900x1200 minimum, expands when needed)
   const stubY = Math.max(MIN_STUB_Y, relY + relH + 18);
   const statY = stubY + 22;
-  const footerY = stubY + 160;
+  const footerY = stubY + 143;
   const cardH = stubY + 212 - CARD_Y;
   const posterH = cardH + CARD_Y * 2;
 
@@ -852,6 +853,18 @@ export async function downloadRunSharePoster(
   ctx.font = `800 12.5px ${FONT_DISPLAY}`;
   ctx.fillStyle = '#9a5b06';
   ctx.fillText('765PRO FINALE TICKET', cardX + cardW - 28, footerY);
+
+  drawRoundedRect(ctx, REL_X, footerY + 21, REL_W, 26, 7);
+  ctx.fillStyle = 'rgba(255, 253, 249, 0.76)';
+  ctx.fill();
+  ctx.strokeStyle = 'rgba(196, 143, 56, 0.45)';
+  ctx.lineWidth = 1.2;
+  ctx.stroke();
+
+  ctx.textAlign = 'center';
+  ctx.font = `700 12.5px ${FONT_NUM}`;
+  ctx.fillStyle = '#9e2144';
+  ctx.fillText(clampText(ctx, ABOUT_CONFIG.publicUrl, REL_W - 40), POSTER_W / 2, footerY + 34);
 
   const blob = await new Promise<Blob | null>((resolve) =>
     canvas.toBlob((b) => resolve(b), 'image/png'),

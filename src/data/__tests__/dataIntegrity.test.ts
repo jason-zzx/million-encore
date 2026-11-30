@@ -291,6 +291,7 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
   it('has valid configurable ABOUT_CONFIG metadata and parses markdown/bare links', () => {
     expect(ABOUT_CONFIG.gameTitle).toBe('MILLION ENCORE!');
     expect(ABOUT_CONFIG.subtitle.length).toBeGreaterThan(2);
+    expect(ABOUT_CONFIG.publicUrl).toMatch(/^https?:\/\//);
     expect(ABOUT_CONFIG.positioning.length).toBeGreaterThan(10);
     expect(ABOUT_CONFIG.links.length).toBeGreaterThanOrEqual(1);
     expect(ABOUT_CONFIG.credits.length).toBeGreaterThanOrEqual(1);
