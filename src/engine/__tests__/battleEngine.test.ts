@@ -285,14 +285,14 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
   it('scales Konomi 2AP skill multiplicatively with funds (1794G -> ~4.93x vs 1AP) and applies Konomi bench aura', () => {
     const run1794 = makeTestRun(['konomi', 'mirai', 'shizuka']);
     run1794.funds = 1794;
-    const battle1 = createBattleState(run1794, ['boss_chupacabra']);
+    const battle1 = { ...createBattleState(run1794, ['boss_chupacabra']), partyNextCrit: true };
     const enemyHpBefore1 = battle1.enemies[0].hp;
     const afterS1 = useIdolSkill(battle1, 'konomi', 1, battle1.enemies[0].uid);
     const dmg1 = enemyHpBefore1 - afterS1.enemies[0].hp;
 
     const battle2 = createBattleState(run1794, ['boss_chupacabra']);
-    // Avoid resonance clearing interference on comparison
-    const b2 = { ...battle2, resonanceTrack: [] as typeof battle2.resonanceTrack };
+    // Avoid resonance clearing and random crit interference on comparison
+    const b2 = { ...battle2, resonanceTrack: [] as typeof battle2.resonanceTrack, partyNextCrit: true };
     const enemyHpBefore2 = b2.enemies[0].hp;
     const afterS2 = useIdolSkill(b2, 'konomi', 2, b2.enemies[0].uid);
     const dmg2 = enemyHpBefore2 - afterS2.enemies[0].hp;
@@ -303,8 +303,8 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     // Konomi on bench still grants +10% ATK passive aura (measure HP + armor damage)
     const noBenchRun = makeTestRun(['mirai', 'shizuka', 'tsubasa']);
     const withKonomiBench = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['konomi']);
-    const bNoBench = createBattleState(noBenchRun, ['boss_chupacabra']);
-    const bWithKonomi = createBattleState(withKonomiBench, ['boss_chupacabra']);
+    const bNoBench = { ...createBattleState(noBenchRun, ['boss_chupacabra']), partyNextCrit: true };
+    const bWithKonomi = { ...createBattleState(withKonomiBench, ['boss_chupacabra']), partyNextCrit: true };
     const afterNoKonomi = useIdolSkill(bNoBench, 'shizuka', 1, bNoBench.enemies[0].uid).enemies[0];
     const afterWithKonomi = useIdolSkill(bWithKonomi, 'shizuka', 1, bWithKonomi.enemies[0].uid).enemies[0];
     const dmgNoKonomi =
