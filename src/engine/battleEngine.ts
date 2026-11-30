@@ -2253,7 +2253,7 @@ function hitSingleActiveIdol(
       { ...state, active },
       {
         kind: 'status',
-        vfx: 'buff',
+        vfx: 'enemy_attack',
         targetIdolId: target.id,
         sourceEnemyUid,
         text: '灵巧闪避！',

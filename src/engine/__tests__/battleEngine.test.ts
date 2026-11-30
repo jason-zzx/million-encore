@@ -417,14 +417,28 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
       useIdolSkill(bWithBenchMatsuri, 'kaori', 2).active[0].shield - bWithBenchMatsuri.active[0].shield;
     expect(shieldGainWithBench).toBe(18); // 14 * 1.25 = 17.5 -> 18
 
-    // Evade triggers counter-attack + umi_ballet_shoes boost
+    // Evade triggers enemy_attack VFX + counter-attack + umi_ballet_shoes boost
     const evadeRun = makeTestRun(['emily', 'mirai', 'shizuka']);
     evadeRun.relicIds = ['umi_ballet_shoes'];
     let bEvade = createBattleState(evadeRun, ['akane_doll']);
     bEvade = useIdolSkill(bEvade, 'emily', 1); // grants 1 evadeCharge
     const dollHpBefore = bEvade.enemies[0].hp;
+    const prevSeqEvade = bEvade.nextEventSeq;
     bEvade = executeEnemyStep(bEvade, 0);
     expect(bEvade.enemies[0].hp).toBeLessThan(dollHpBefore);
+    const evadeEvents = bEvade.events.filter((ev) => ev.id > prevSeqEvade);
+    expect(evadeEvents).toContainEqual(
+      expect.objectContaining({
+        kind: 'status',
+        vfx: 'enemy_attack',
+        sourceEnemyUid: bEvade.enemies[0].uid,
+        targetIdolId: 'emily',
+        text: '灵巧闪避！',
+      }),
+    );
+    expect(evadeEvents).toContainEqual(
+      expect.objectContaining({ kind: 'damage', targetEnemyUid: bEvade.enemies[0].uid, delayGroup: 1 }),
+    );
 
     // 3-star Shizuka + momoko_step_stool retains 75% swordStacks
     const shizukaRun = makeTestRun(['shizuka', 'mirai', 'tsubasa']);

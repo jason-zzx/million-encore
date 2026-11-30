@@ -1,4 +1,4 @@
-import { useEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
+import { useEffect, useLayoutEffect, useRef, type MouseEvent, type PointerEvent } from 'react';
 import { getEnemyAsset, getIdolAssets, getIdolStageSprite } from '../data/assetManifest';
 import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
@@ -112,7 +112,7 @@ export function BattleCanvas({
   const enemyBoundsRef = useRef<EnemyBox[]>([]);
   const lastKnownEnemyBoundsRef = useRef<Map<string, EnemyBox>>(new Map());
   const enemyDeathFadeRef = useRef<Map<string, number>>(new Map());
-  const prevEnemyAliveRef = useRef<Set<string>>(new Set());
+  const prevEnemyHpRef = useRef<Map<string, number>>(new Map());
 
   const floatingRef = useRef<FloatingText[]>([]);
   const particlesRef = useRef<Particle[]>([]);
@@ -166,7 +166,7 @@ export function BattleCanvas({
     enemyLungeRef.current.clear();
     lastKnownEnemyBoundsRef.current.clear();
     enemyDeathFadeRef.current.clear();
-    prevEnemyAliveRef.current = new Set(battle.enemies.map((e) => e.uid));
+    prevEnemyHpRef.current = new Map(battle.enemies.filter((e) => e.hp > 0).map((e) => [e.uid, e.hp]));
     resonanceSplashRef.current = null;
     pendingEventsRef.current = [];
     shakeRef.current = 0;
@@ -188,8 +188,8 @@ export function BattleCanvas({
     void preloadSprites(spriteIds);
   }, [battle.active, battle.bench, battle.enemies]);
 
-  // Enqueue newly emitted BattleEvents with clear 1x multi-effect spacing
-  useEffect(() => {
+  // Enqueue newly emitted BattleEvents synchronously on commit before any RAF reads updated state
+  useLayoutEffect(() => {
     const newEvents = battle.events.filter((ev) => ev.id > lastProcessedSeqRef.current);
     if (newEvents.length === 0) return;
     lastProcessedSeqRef.current = newEvents[newEvents.length - 1].id;
@@ -369,7 +369,10 @@ export function BattleCanvas({
       if (ev.sourceEnemyUid) {
         if (ev.vfx === 'enemy_attack' || ev.vfx === 'enemy_aoe') {
           enemyLungeRef.current.set(ev.sourceEnemyUid, 1.0);
-          shakeRef.current = Math.max(shakeRef.current, 0.9);
+          shakeRef.current = Math.max(
+            shakeRef.current,
+            ev.vfx === 'enemy_aoe' || ev.kind === 'damage' ? 0.9 : 0.45,
+          );
           if (sourceEnemyBox && targetIdolBox) {
             vfxRef.current.push({
               kind: ev.vfx,
@@ -380,6 +383,14 @@ export function BattleCanvas({
               color: '#ff4d6d',
               life: 32,
               maxLife: 32,
+            });
+          }
+          if (ev.kind === 'status' && ev.targetIdolId && targetIdolBox) {
+            buffAuraRef.current.set(ev.targetIdolId, {
+              life: 44,
+              maxLife: 44,
+              color: ev.color,
+              kind: 'buff',
             });
           }
         }
@@ -966,11 +977,21 @@ export function BattleCanvas({
         const rowShift = (idx % 2) * (isNarrow ? 12 : 20) + 4;
         const baseY = floorTop + Math.floor((height - floorTop) * 0.36) + rowShift;
 
+        const isVisuallyAlive =
+          enemy.hp > 0 ||
+          (prevEnemyHpRef.current.has(enemy.uid) &&
+            pendingEventsRef.current.some(
+              (item) =>
+                item.delayLeft > 0 &&
+                item.ev.kind === 'damage' &&
+                item.ev.targetEnemyUid === enemy.uid,
+            ));
+
         const hitPulse = enemyHitRef.current.get(enemy.uid) ?? 0;
         const lungePulse = enemyLungeRef.current.get(enemy.uid) ?? 0;
         const shakeX = hitPulse > 0 ? Math.sin(hitPulse * Math.PI * 6) * 5 : 0;
         const lungeLeft = lungePulse > 0 ? -Math.sin(lungePulse * Math.PI) * 22 : 0;
-        const floatY = enemy.hp > 0 ? Math.sin(t * 2.5 + idx * 1.4) * 3 : 0;
+        const floatY = isVisuallyAlive ? Math.sin(t * 2.5 + idx * 1.4) * 3 : 0;
         const drawX = Math.round(cx - baseSize / 2 + shakeX + lungeLeft);
         const drawY = Math.round(baseY - baseSize - floatY);
 
@@ -985,9 +1006,8 @@ export function BattleCanvas({
         };
         lastKnownEnemyBoundsRef.current.set(enemy.uid, box);
 
-        if (enemy.hp <= 0) {
-          if (prevEnemyAliveRef.current.has(enemy.uid)) {
-            prevEnemyAliveRef.current.delete(enemy.uid);
+        if (!isVisuallyAlive) {
+          if (prevEnemyHpRef.current.delete(enemy.uid)) {
             enemyDeathFadeRef.current.set(enemy.uid, 1.0);
           }
           const fade = enemyDeathFadeRef.current.get(enemy.uid);
@@ -1014,7 +1034,8 @@ export function BattleCanvas({
           return;
         }
 
-        prevEnemyAliveRef.current.add(enemy.uid);
+        if (enemy.hp > 0) prevEnemyHpRef.current.set(enemy.uid, enemy.hp);
+        const displayHp = enemy.hp > 0 ? enemy.hp : (prevEnemyHpRef.current.get(enemy.uid) ?? 0);
         const isTarget = st.battle.selectedEnemyUid === enemy.uid;
 
         ctx.fillStyle = 'rgba(4, 3, 12, 0.58)';
@@ -1108,7 +1129,7 @@ export function BattleCanvas({
         ctx.fillStyle = '#090714';
         ctx.fillRect(ebx - 1, eby - 1, eBarW + 2, 7);
         ctx.fillStyle = '#ff4d7d';
-        ctx.fillRect(ebx, eby, Math.round(eBarW * Math.max(0, enemy.hp / enemy.maxHp)), 5);
+        ctx.fillRect(ebx, eby, Math.round(eBarW * Math.max(0, displayHp / enemy.maxHp)), 5);
         if (enemy.armor > 0) {
           ctx.fillStyle = '#8cc8ff';
           ctx.fillRect(ebx, eby - 2, Math.min(eBarW, Math.round((enemy.armor / 60) * eBarW)), 2);
@@ -1116,7 +1137,7 @@ export function BattleCanvas({
 
         ctx.font = 'bold 9.5px monospace';
         ctx.fillStyle = '#f8faff';
-        ctx.fillText(`${enemy.hp}/${enemy.maxHp}`, cx, eby + 14);
+        ctx.fillText(`${displayHp}/${enemy.maxHp}`, cx, eby + 14);
 
         ctx.font = 'bold 10px sans-serif';
         ctx.fillStyle = enemy.tier === 'boss' ? '#ffe15a' : enemy.tier === 'elite' ? '#e0b0ff' : '#d8dcff';
@@ -1131,7 +1152,7 @@ export function BattleCanvas({
           eBadges.push({ text: `⬇虚弱${enemy.weakTurns}`, color: '#c084fc' });
         drawMiniBadges(cx, eby + 28, eBadges);
 
-        enemyBounds.push(box);
+        if (enemy.hp > 0) enemyBounds.push(box);
       });
       enemyBoundsRef.current = enemyBounds;
 

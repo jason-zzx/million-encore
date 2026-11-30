@@ -1262,6 +1262,7 @@ export function App() {
       setBattle(afterStep);
 
       const newEvents = afterStep.events.filter((ev) => ev.id > prevSeq);
+      const maxDelayGroup = newEvents.reduce((mx, ev) => Math.max(mx, ev.delayGroup ?? 0), 0);
       const koEv = newEvents.find((ev) => ev.kind === 'ko' && ev.targetIdolId);
       const swapEv = newEvents.find((ev) => ev.kind === 'swap' && ev.targetIdolId);
 
@@ -1295,13 +1296,14 @@ export function App() {
           Math.round(920 / speed),
         );
       }
+      extraPauseMs = Math.max(extraPauseMs, Math.round((880 + maxDelayGroup * 620) / speed));
 
       if (afterStep.status === 'victory') {
         clearScheduledTimers();
         setStageAlertCutIn(null);
         setBattlePhase('victory_wait');
         setBattleBanner('★ 战斗胜利！ ★');
-        schedule(() => finalizeVictoryOrDefeat(afterStep), Math.round(1300 / speed));
+        schedule(() => finalizeVictoryOrDefeat(afterStep), Math.round((1300 + maxDelayGroup * 620) / speed));
       } else if (afterStep.status === 'defeat') {
         clearScheduledTimers();
         setStageAlertCutIn(null);
