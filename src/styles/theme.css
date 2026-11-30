@@ -43,6 +43,24 @@
   --kw-ink: #0e7490;
   --elevation-lip: rgba(74, 47, 38, 0.24);
   --elevation-shadow: rgba(42, 23, 18, 0.14);
+
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --screen-inset-top: var(--safe-top);
+  --screen-inset-right: var(--safe-right);
+  --screen-inset-bottom: var(--safe-bottom);
+  --screen-inset-left: var(--safe-left);
+}
+
+@media (max-width: 899px), (hover: none) and (pointer: coarse) {
+  :root {
+    --screen-inset-top: max(6px, var(--safe-top));
+    --screen-inset-right: max(6px, var(--safe-right));
+    --screen-inset-bottom: max(16px, var(--safe-bottom));
+    --screen-inset-left: max(6px, var(--safe-left));
+  }
 }
 
 .mood-theater {
@@ -478,14 +496,18 @@ button.pixel-tag {
 .title-splash-content {
   position: relative;
   z-index: 2;
-  width: min(860px, 94vw);
+  width: min(860px, 100%);
   height: 100dvh;
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
   gap: clamp(28px, 5.5vh, 48px);
-  padding: 3vh 16px 3vh;
+  padding:
+    calc(3vh + var(--screen-inset-top))
+    calc(max(16px, 3vw) + var(--screen-inset-right))
+    calc(3vh + var(--screen-inset-bottom))
+    calc(max(16px, 3vw) + var(--screen-inset-left));
 }
 
 .title-hero-area {
@@ -524,7 +546,7 @@ button.pixel-tag {
 }
 
 .title-logo-svg {
-  width: min(670px, 92vw);
+  width: min(670px, 100%);
   height: auto;
   display: block;
   overflow: visible;
@@ -622,8 +644,8 @@ button.pixel-tag {
 
 .title-corner-meta {
   position: absolute;
-  bottom: 10px;
-  right: 16px;
+  bottom: calc(10px + var(--screen-inset-bottom));
+  right: calc(16px + var(--screen-inset-right));
   z-index: 2;
   padding: 2px 8px;
   border-radius: 5px;
@@ -643,7 +665,11 @@ button.pixel-tag {
   display: grid;
   grid-template-rows: auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
-  padding: 12px 20px;
+  padding:
+    calc(12px + var(--screen-inset-top))
+    calc(20px + var(--screen-inset-right))
+    calc(12px + var(--screen-inset-bottom))
+    calc(20px + var(--screen-inset-left));
   gap: 10px;
   width: min(1240px, 100%);
   max-width: 100vw;
@@ -847,12 +873,24 @@ button.pixel-tag {
   height: 100dvh;
   overflow-y: auto;
   display: flex;
-  padding: 12px 18px;
+  flex-direction: column;
+  padding:
+    calc(12px + var(--screen-inset-top))
+    calc(18px + var(--screen-inset-right))
+    0
+    calc(18px + var(--screen-inset-left));
   background: var(--bg-main);
+}
+
+.playbill-screen::after {
+  content: '';
+  display: block;
+  flex: 0 0 calc(12px + var(--screen-inset-bottom));
 }
 
 .playbill-card {
   position: relative;
+  flex-shrink: 0;
   overflow: visible;
   width: min(860px, 100%);
   margin: auto;
@@ -1366,7 +1404,11 @@ button.pixel-tag {
   display: grid;
   grid-template-rows: auto auto 1fr auto;
   grid-template-columns: minmax(0, 1fr);
-  padding: 12px 18px;
+  padding:
+    calc(12px + var(--screen-inset-top))
+    calc(18px + var(--screen-inset-right))
+    calc(12px + var(--screen-inset-bottom))
+    calc(18px + var(--screen-inset-left));
   gap: 10px;
   width: min(1320px, 100%);
   max-width: 100vw;
@@ -1937,12 +1979,16 @@ button.pixel-tag {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding:
+    calc(16px + var(--screen-inset-top))
+    calc(16px + var(--screen-inset-right))
+    calc(16px + var(--screen-inset-bottom))
+    calc(16px + var(--screen-inset-left));
 }
 
 .encounter-card {
   width: min(880px, 100%);
-  max-height: 92dvh;
+  max-height: min(92dvh, calc(100dvh - 32px - var(--screen-inset-top) - var(--screen-inset-bottom)));
   display: flex;
   flex-direction: column;
   padding: 16px;
@@ -2057,7 +2103,11 @@ button.pixel-tag {
   width: 100%;
   max-width: 100vw;
   overflow-x: hidden;
-  padding: 8px 12px;
+  padding:
+    calc(8px + var(--screen-inset-top))
+    calc(12px + var(--screen-inset-right))
+    calc(8px + var(--screen-inset-bottom))
+    calc(12px + var(--screen-inset-left));
   gap: 8px;
 }
 
@@ -2481,14 +2531,18 @@ button.pixel-tag {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 12px;
+  padding:
+    calc(12px + var(--screen-inset-top))
+    calc(12px + var(--screen-inset-right))
+    calc(12px + var(--screen-inset-bottom))
+    calc(12px + var(--screen-inset-left));
 }
 
 .modal-panel {
   position: relative;
   overflow: hidden;
   width: min(740px, 100%);
-  max-height: 86dvh;
+  max-height: min(86dvh, calc(100dvh - 24px - var(--screen-inset-top) - var(--screen-inset-bottom)));
   border-radius: 12px;
   display: flex;
   flex-direction: column;
@@ -2548,6 +2602,11 @@ button.pixel-tag {
   display: flex;
   align-items: center;
   justify-content: center;
+  padding:
+    var(--screen-inset-top)
+    var(--screen-inset-right)
+    var(--screen-inset-bottom)
+    var(--screen-inset-left);
 }
 
 .stage-wipe-blade {
@@ -2647,7 +2706,11 @@ button.pixel-tag {
   display: flex;
   align-items: center;
   justify-content: center;
-  padding: 16px;
+  padding:
+    calc(16px + var(--screen-inset-top))
+    calc(16px + var(--screen-inset-right))
+    calc(16px + var(--screen-inset-bottom))
+    calc(16px + var(--screen-inset-left));
   background: rgba(8, 6, 20, 0.56);
   cursor: pointer;
   overflow: hidden;
@@ -2875,10 +2938,11 @@ button.pixel-tag {
 /* Star-Up Toast */
 .starup-toast {
   position: fixed;
-  top: 16px;
+  top: calc(16px + var(--screen-inset-top));
   left: 50%;
   transform: translateX(-50%);
   z-index: 960;
+  max-width: calc(100vw - 24px - var(--screen-inset-left) - var(--screen-inset-right));
   display: inline-flex;
   align-items: center;
   gap: 8px;
@@ -2992,7 +3056,7 @@ button.pixel-tag {
   position: fixed;
   z-index: 1150;
   width: max-content;
-  max-width: min(276px, calc(100vw - 16px));
+  max-width: min(276px, calc(100vw - 16px - var(--screen-inset-left) - var(--screen-inset-right)));
   padding: 9px 12px;
   border-radius: 9px;
   background: rgba(14, 12, 34, 0.97);
@@ -3299,7 +3363,11 @@ button.pixel-tag {
   .title-splash-content {
     justify-content: center;
     gap: clamp(24px, 4.5vh, 38px);
-    padding: 2vh 10px 3vh;
+    padding:
+      calc(2vh + var(--screen-inset-top))
+      calc(10px + var(--screen-inset-right))
+      calc(3vh + var(--screen-inset-bottom))
+      calc(10px + var(--screen-inset-left));
   }
 
   .title-camp-eyebrow {
@@ -3334,14 +3402,18 @@ button.pixel-tag {
   }
 
   .title-corner-meta {
-    right: 10px;
-    bottom: 6px;
+    right: calc(10px + var(--screen-inset-right));
+    bottom: calc(6px + var(--screen-inset-bottom));
     font-size: 9.5px;
   }
 
   .setup-screen {
     height: 100dvh;
-    padding: 7px 8px;
+    padding:
+      calc(7px + var(--screen-inset-top))
+      calc(8px + var(--screen-inset-right))
+      calc(7px + var(--screen-inset-bottom))
+      calc(8px + var(--screen-inset-left));
     gap: 6px;
     grid-template-columns: minmax(0, 1fr);
     max-width: 100vw;
@@ -3472,7 +3544,15 @@ button.pixel-tag {
   .playbill-screen {
     height: 100dvh;
     overflow-y: auto;
-    padding: 8px 10px;
+    padding:
+      calc(8px + var(--screen-inset-top))
+      calc(8px + var(--screen-inset-right))
+      0
+      calc(8px + var(--screen-inset-left));
+  }
+
+  .playbill-screen::after {
+    flex-basis: calc(8px + var(--screen-inset-bottom));
   }
 
   .playbill-card {
@@ -3596,7 +3676,11 @@ button.pixel-tag {
     height: 100dvh;
     display: grid;
     grid-template-rows: auto 1fr auto;
-    padding: 6px 8px;
+    padding:
+      calc(6px + var(--screen-inset-top))
+      calc(8px + var(--screen-inset-right))
+      calc(6px + var(--screen-inset-bottom))
+      calc(8px + var(--screen-inset-left));
     gap: 6px;
   }
 
@@ -3695,11 +3779,15 @@ button.pixel-tag {
   /* Encounter cards fit compactly without page overflow */
   .encounter-screen {
     height: 100dvh;
-    padding: 8px;
+    padding:
+      calc(8px + var(--screen-inset-top))
+      calc(8px + var(--screen-inset-right))
+      calc(8px + var(--screen-inset-bottom))
+      calc(8px + var(--screen-inset-left));
   }
 
   .encounter-card {
-    max-height: calc(100dvh - 16px);
+    max-height: calc(100dvh - 16px - var(--screen-inset-top) - var(--screen-inset-bottom));
     padding: 10px;
     gap: 8px;
   }
@@ -3773,7 +3861,11 @@ button.pixel-tag {
     width: 100%;
     max-width: 100vw;
     overflow-x: hidden;
-    padding: 5px;
+    padding:
+      calc(5px + var(--screen-inset-top))
+      calc(5px + var(--screen-inset-right))
+      calc(6px + var(--screen-inset-bottom))
+      calc(5px + var(--screen-inset-left));
     gap: 5px;
   }
 
