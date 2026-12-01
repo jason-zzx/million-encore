@@ -571,6 +571,22 @@ button.pixel-tag {
   text-align: center;
 }
 
+.title-fan-badge {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 2px 11px;
+  border-radius: 999px;
+  background: rgba(16, 11, 36, 0.82);
+  border: 1px solid rgba(255, 225, 130, 0.55);
+  box-shadow: 0 2px 8px rgba(6, 4, 18, 0.4);
+  font-size: 10.5px;
+  font-weight: 800;
+  letter-spacing: 0.7px;
+  color: #fde68a;
+  text-align: center;
+}
+
 /* 765 Entry Ticket Menu Card */
 .title-ticket-card {
   position: relative;
@@ -3498,6 +3514,12 @@ button.pixel-tag {
     font-size: 10.5px;
     padding: 3px 10px;
     letter-spacing: 0.3px;
+  }
+
+  .title-fan-badge {
+    font-size: 9.5px;
+    padding: 2px 9px;
+    letter-spacing: 0.4px;
   }
 
   .title-ticket-card {
