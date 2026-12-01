@@ -1,14 +1,14 @@
 import type { IdolConfig, IdolId } from '../types/game';
 
 /**
- * MVP 12-idol roster:
- * - Camps: 4 Princess / 4 Fairy / 4 Angel
- * - Specialties (GREE-canon + MLTD newcomers): 5 Vocal / 3 Dance / 4 Visual
+ * 21-idol roster:
+ * - Camps: 7 Princess / 7 Fairy / 7 Angel
+ * - Specialties (GREE-canon + MLTD newcomers): 7 Vocal / 6 Dance / 8 Visual
  *   Every camp naturally carries all 3 attributes (Vo, Da, Vi).
  *   Lore references remain strictly in docs/design.md & code comments — never in UI strings.
  */
 export const IDOLS: IdolConfig[] = [
-  // ================= PRINCESS (4) =================
+  // ================= PRINCESS (7) =================
   {
     id: 'mirai',
     name: '春日未来',
@@ -192,8 +192,146 @@ export const IDOLS: IdolConfig[] = [
     },
     stageBubbles: ['请看大和抚子的破魔之箭！', '以茶道之礼迎敌…！', '箭矢绝不会偏离目标！'],
   },
+  {
+    id: 'kotoha',
+    name: '田中琴叶',
+    camp: 'princess',
+    specialty: 'vocal',
+    imageColor: '#92cfbb',
+    rpgClass: '圣莲骑士',
+    roleTag: '护盾协同 / 班长防线',
+    starStats: {
+      1: { hp: 116, atk: 25, def: 10 },
+      2: { hp: 145, atk: 31, def: 13 },
+      3: { hp: 180, atk: 39, def: 16 },
+    },
+    skill1: {
+      id: 'asayake_crescendo',
+      name: '朝焼けのクレッシェンド',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 1.0,
+      summary: '单体刺击，为血量最低队友回复 8% 生命并 +16 护盾。',
+    },
+    skill2: {
+      id: 'hontou_no_watashi',
+      name: 'ホントウノワタシ',
+      apCost: 2,
+      targetType: 'single_enemy',
+      powerMult: 1.75,
+      summary: '穿甲重斩；若自身有护盾则额外削敌盾 25 并拉右邻队友追加 1 次协同攻击。',
+    },
+    benchAura: {
+      id: 'class_rep_reminder',
+      name: '班长的叮嘱',
+      summary: '每回合 1 号位前卫 +16 护盾，全队受击伤害 -12%。',
+    },
+    star3Awakening: {
+      id: 'kotoha_star3',
+      name: 'シルエット',
+      summary: '触发三维协奏时，全队回复 10% 生命并 +12% Encore。',
+    },
+    mmBurstSkill: {
+      id: 'asayake_holy_judgment',
+      name: '朝霞圣光裁决',
+      summary: '全体穿甲暴击斩击，全队回复 20% 生命并 2 回合攻击 +20%。',
+    },
+    stageBubbles: ['大家都准备好了吗？按节奏前进吧！', '我会好好守住前线的！', '请把后背交给我吧，制作人♪'],
+  },
+  {
+    id: 'iku',
+    name: '中谷育',
+    camp: 'princess',
+    specialty: 'visual',
+    imageColor: '#f7e78e',
+    rpgClass: '星光魔剑少女',
+    roleTag: '护盾充能 / 冒险笔记',
+    starStats: {
+      1: { hp: 106, atk: 23, def: 9 },
+      2: { hp: 133, atk: 29, def: 11 },
+      3: { hp: 164, atk: 36, def: 14 },
+    },
+    skill1: {
+      id: 'good_day_sunshine',
+      name: 'グッデイ・サンシャイン！',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 0.95,
+      summary: '星光短剑斩击，全队 +12 护盾并 +12% Encore。',
+    },
+    skill2: {
+      id: 'animal_station',
+      name: 'アニマル☆ステイション！',
+      apCost: 2,
+      targetType: 'all_enemies',
+      powerMult: 1.3,
+      summary: '召唤动物伙伴全体攻击，全队回复 12% 生命并 2 回合攻击 +15%（可叠至 +75%）。',
+    },
+    benchAura: {
+      id: 'iku_adventure_notes',
+      name: '育的冒险笔记',
+      summary: '每次触发 Vi×3 或释放组合必杀时，全队回复 10% 生命并本场攻击 +8%。',
+    },
+    star3Awakening: {
+      id: 'iku_star3',
+      name: 'ときどきシーソー',
+      summary: '全队总护盾 ≥60 时 1 AP 技额外为血量最低队友回 12% 生命；2 AP 技附加全体 1 回合虚弱。',
+    },
+    mmBurstSkill: {
+      id: 'zettai_break_star_magic',
+      name: 'ZETTAI×BREAK!! 星星魔法',
+      summary: '全队回复 25% 生命并 +25 护盾，清除共鸣轨杂音并轰出全体暴击魔法。',
+    },
+    stageBubbles: ['我已经是大人的淑女了，交给我吧♪', '动物伙伴们也一起来帮忙哦！', '星光魔剑，全力出击！'],
+  },
+  {
+    id: 'umi',
+    name: '高坂海美',
+    camp: 'princess',
+    specialty: 'dance',
+    imageColor: '#e9739b',
+    rpgClass: '炽烈拳斗士',
+    roleTag: '灵巧拳击 / 连携应援',
+    starStats: {
+      1: { hp: 112, atk: 26, def: 8 },
+      2: { hp: 140, atk: 33, def: 10 },
+      3: { hp: 173, atk: 41, def: 13 },
+    },
+    skill1: {
+      id: 'kokoro_exercise',
+      name: 'ココロ☆エクササイズ',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 1.05,
+      summary: '疾拳突袭，自身获得 1 层灵巧（不叠加）并回复自身 8% 生命。',
+    },
+    skill2: {
+      id: 'renai_roadrunner',
+      name: '恋愛ロードランナー',
+      apCost: 2,
+      targetType: 'single_enemy',
+      powerMult: 1.7,
+      summary: '全速重拳二连击削敌 20 护盾，拉左邻队友追加 1 次协同攻击；自身有灵巧时必暴击。',
+    },
+    benchAura: {
+      id: 'hot_sprint_cheer',
+      name: '热血冲刺应援',
+      summary: '触发灵巧反击或协同追击时，全队 2 回合攻击 +10%（可叠至 +75%）并 +6% Encore。',
+    },
+    star3Awakening: {
+      id: 'umi_star3',
+      name: 'スポーツ！スポーツ！スポーツ！',
+      summary: '每回合首次触发灵巧反击或释放 2 AP 技返还 +1 AP，且全队本场基础攻击 +5%（上限 +40%）。',
+    },
+    mmBurstSkill: {
+      id: 'mi_mi_mi_build_up',
+      name: '美！美！美！ビルドUP!!',
+      summary: '连续 3 段穿甲暴击重拳，回复自身 20% 生命，全队获得 1 层灵巧与 2 回合攻击 +25%。',
+    },
+    stageBubbles: ['全速冲刺！看我的炽烈直拳！', '动起来动起来～热身结束啦♪', '这种程度可难不倒海美哦！'],
+  },
 
-  // ================= FAIRY (4) =================
+  // ================= FAIRY (7) =================
   {
     id: 'shizuka',
     name: '最上静香',
@@ -378,8 +516,146 @@ export const IDOLS: IdolConfig[] = [
     },
     stageBubbles: ['这是戏法…なんです。', '红桃还是黑桃？请看好。', '机关已经布置好了。'],
   },
+  {
+    id: 'megumi',
+    name: '所惠美',
+    camp: 'fairy',
+    specialty: 'visual',
+    imageColor: '#454341',
+    rpgClass: '苍穹空战骑士',
+    roleTag: '破甲追击 / 友情补枪',
+    starStats: {
+      1: { hp: 104, atk: 26, def: 8 },
+      2: { hp: 130, atk: 33, def: 10 },
+      3: { hp: 161, atk: 40, def: 13 },
+    },
+    skill1: {
+      id: 'after_school_party_time',
+      name: 'アフタースクールパーリータイム',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 1.05,
+      summary: '单体空战魔弹，施加 2 回合破甲并使本回合下次协同/追击伤害 +30%。',
+    },
+    skill2: {
+      id: 'frozen_word',
+      name: 'フローズン・ワード',
+      apCost: 2,
+      targetType: 'all_enemies',
+      powerMult: 1.32,
+      summary: '全体冰影轰击，施加 1 回合虚弱并全队 +14 护盾；对已破甲目标必暴击。',
+    },
+    benchAura: {
+      id: 'after_school_tea_party',
+      name: '放学后茶话会',
+      summary: '每回合首轮共鸣全队 +12% Encore，并使随机敌人获得 1 回合破甲。',
+    },
+    star3Awakening: {
+      id: 'megumi_star3',
+      name: 'Hearty!!',
+      summary: '队友释放 2 AP 技后，惠美以 55% 倍率自动追加友情补枪（每回合至多 2 次）。',
+    },
+    mmBurstSkill: {
+      id: 'azure_sky_joint_strike',
+      name: '苍穹联袂绝杀',
+      summary: '单体超高倍穿甲暴击，并拉起另 2 名出战队友各追加 1 次协同攻击。',
+    },
+    stageBubbles: ['好啦，放学后也要干脆利落收尾♪', '破绽交给我来打开，大家跟上！', '有我在就不会让大家吃亏的！'],
+  },
+  {
+    id: 'tomoka',
+    name: '天空桥朋花',
+    camp: 'fairy',
+    specialty: 'vocal',
+    imageColor: '#bee3e3',
+    rpgClass: '骑士团圣母',
+    roleTag: '圣咏减益 / 慈爱续航',
+    starStats: {
+      1: { hp: 114, atk: 24, def: 9 },
+      2: { hp: 143, atk: 30, def: 12 },
+      3: { hp: 177, atk: 37, def: 15 },
+    },
+    skill1: {
+      id: 'maria_trap',
+      name: 'Maria Trap',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 0.95,
+      summary: '圣言威压单体攻击，施加 2 回合虚弱与 1 回合破甲，血量最低队友回复 10% 生命。',
+    },
+    skill2: {
+      id: 'torikago_scripture',
+      name: '鳥籠スクリプチュア',
+      apCost: 2,
+      targetType: 'all_enemies',
+      powerMult: 1.25,
+      summary: '全队回复 12% 生命与 +18 护盾，并造成全体穿透圣咏伤害（命中减益目标额外 +12% Encore）。',
+    },
+    benchAura: {
+      id: 'maria_mercy',
+      name: '圣母的慈爱',
+      summary: '我方对破甲/虚弱目标伤害 +15%，回合末血量最低出战偶像回复 8% 生命。',
+    },
+    star3Awakening: {
+      id: 'tomoka_star3',
+      name: 'Sister',
+      summary: '每回合首放 2 AP 技清除共鸣轨 1 格杂音并使全队 2 回合攻击 +20%。',
+    },
+    mmBurstSkill: {
+      id: 'moonrise_belief',
+      name: 'Moonrise Belief',
+      summary: '全队回复 30% 生命与 +30 护盾，敌方全体施加 2 回合破甲与虚弱并造成高额穿透伤害。',
+    },
+    stageBubbles: ['うふふ♪ 迷途的各位，请安心依靠吧。', '愿圣咏的微风为诸位拂去疲惫呢♪', '不必急躁，按照应有的优雅步调即可。'],
+  },
+  {
+    id: 'momoko',
+    name: '周防桃子',
+    camp: 'fairy',
+    specialty: 'visual',
+    imageColor: '#efb864',
+    rpgClass: '秘境精灵',
+    roleTag: 'Encore 爆发 / 下克上',
+    starStats: {
+      1: { hp: 98, atk: 27, def: 7 },
+      2: { hp: 123, atk: 34, def: 9 },
+      3: { hp: 152, atk: 42, def: 11 },
+    },
+    skill1: {
+      id: 'decoration_dreamin',
+      name: 'デコレーション・ドリ～ミンッ♪',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 1.0,
+      summary: '单体灵巧打击，自身 +16 护盾并 +10% Encore；自身护盾 ≥20 时伤害 +25%。',
+    },
+    skill2: {
+      id: 'rolling_sankaku',
+      name: 'ローリング△さんかく',
+      apCost: 2,
+      targetType: 'single_enemy',
+      powerMult: 1.65,
+      summary: '三段连击，当前 Encore 每有 10% 增伤 +12%（满槽 +120%）；目标最大生命高于自身时无视 50% 护盾。',
+    },
+    benchAura: {
+      id: 'step_stool_command',
+      name: '垫脚台指挥',
+      summary: '每回合首个 2 AP 技能暴击率 +40%、暴击伤害 +30%。',
+    },
+    star3Awakening: {
+      id: 'momoko_star3',
+      name: 'MY STYLE! OUR STYLE!!!!',
+      summary: '释放 2 AP 技额外 +20% Encore，破盾或击倒时返还 +1 AP。',
+    },
+    mmBurstSkill: {
+      id: 'adult_stairs_full_power',
+      name: '大人的台阶・全力一击',
+      summary: '无视护盾单体超高倍暴击（对精英/Boss 伤害再 ×1.4），全队 +20 护盾。',
+    },
+    stageBubbles: ['哥哥，可别把桃子当成普通小孩哦！', '站上垫脚台的话，视线可是全剧场最好的！', '这招桃子早就练得滚瓜烂熟啦♪'],
+  },
 
-  // ================= ANGEL (4) =================
+  // ================= ANGEL (7) =================
   {
     id: 'tsubasa',
     name: '伊吹翼',
@@ -561,6 +837,144 @@ export const IDOLS: IdolConfig[] = [
       summary: '按金币池增伤（每 25G +24%，上限 +480%）暴击全体敌人。',
     },
     stageBubbles: ['这就是成年人的魔法哦♪', '金币和胜利我全都要！', '小孩子可模仿不来这一招～'],
+  },
+  {
+    id: 'elena',
+    name: '岛原艾琳娜',
+    camp: 'angel',
+    specialty: 'dance',
+    imageColor: '#9bce92',
+    rpgClass: '烈阳狂欢航海士',
+    roleTag: '双邻鼓舞 / 音符返能',
+    starStats: {
+      1: { hp: 104, atk: 25, def: 8 },
+      2: { hp: 130, atk: 31, def: 10 },
+      3: { hp: 161, atk: 39, def: 13 },
+    },
+    skill1: {
+      id: 'omoi_wa_carnaval',
+      name: '想いはCarnaval',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 1.0,
+      summary: '桑巴连踢，自身获得 1 层灵巧（不叠加），左右相邻队友 2 回合攻击 +15%（可叠至 +75%）。',
+    },
+    skill2: {
+      id: 'fantasista_carnival',
+      name: 'ファンタジスタ・カーニバル',
+      apCost: 2,
+      targetType: 'single_enemy',
+      powerMult: 1.7,
+      summary: '二段旋风踢并 +15% Encore；若当前共鸣轨已有 ≥2 种不同音符则返还 +1 AP。',
+    },
+    benchAura: {
+      id: 'warm_embrace',
+      name: '热情拥抱',
+      summary: '换人上场的队友本回合首招伤害 +25% 并回复 10% 生命。',
+    },
+    star3Awakening: {
+      id: 'elena_star3',
+      name: 'シャクネツのパレード',
+      summary: '灵巧反击或参与三维协奏时，全队 +10 护盾且本回合全队暴击率 +20%。',
+    },
+    mmBurstSkill: {
+      id: 'carnival_all_aboard',
+      name: '狂欢节全员登场！',
+      summary: '全体疾风暴击伤害，全队获得 1 层灵巧并回复 +2 AP。',
+    },
+    stageBubbles: ['让整座舞台变成最热闹的狂欢节吧♪', '大家贴近一点，节拍要加快咯！', '桑巴的节奏绝不会停下来～★'],
+  },
+  {
+    id: 'tamaki',
+    name: '大神环',
+    camp: 'angel',
+    specialty: 'dance',
+    imageColor: '#ee762e',
+    rpgClass: '疾风幼龙使',
+    roleTag: '随机弹跳 / 探险赏金',
+    starStats: {
+      1: { hp: 102, atk: 26, def: 7 },
+      2: { hp: 128, atk: 33, def: 9 },
+      3: { hp: 158, atk: 40, def: 11 },
+    },
+    skill1: {
+      id: 'hop_step_rainbow',
+      name: 'ホップ♪ステップ♪レインボウ♪',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 1.0,
+      summary: '幼龙疾跃突袭，削减敌方 20 护盾，自身获得 1 层灵巧（不叠加）并赚取 +10G。',
+    },
+    skill2: {
+      id: 'bouncing_smile',
+      name: 'BOUNCING♪ SMILE!',
+      apCost: 2,
+      targetType: 'all_enemies',
+      powerMult: 1.86,
+      summary: '高速随机弹跳 3 段攻击，每段 35% 概率施加 1 回合破甲，并 +10% Encore。',
+    },
+    benchAura: {
+      id: 'haiho_expedition_supply',
+      name: 'ハイホー探险补给',
+      summary: '战后额外 +20G；每回合首次换人使上场队友获得 1 层灵巧与 +10% Encore。',
+    },
+    star3Awakening: {
+      id: 'tamaki_star3',
+      name: 'たんけんぼうけん☆ハイホー隊',
+      summary: '2 AP 技增至 4 段弹跳攻击，破盾或击倒时 +15G（每回合首次返 +1 AP）。',
+    },
+    mmBurstSkill: {
+      id: 'dragon_gale_charge',
+      name: '幼龙疾风大突击！',
+      summary: '全体 2 段疾风暴击，敌方全体施加 2 回合破甲，并获得 +35G 与 +1 AP。',
+    },
+    stageBubbles: ['大哥哥看好了！ハイホー探险队出发♪', '抓到亮晶晶的金币啦！', '和小龙一起一口气跳过去吧～★'],
+  },
+  {
+    id: 'miya',
+    name: '宫尾美也',
+    camp: 'angel',
+    specialty: 'visual',
+    imageColor: '#d7a96b',
+    rpgClass: '星盘引路人',
+    roleTag: '蓄盾留存 / 星阵暴击',
+    starStats: {
+      1: { hp: 110, atk: 23, def: 9 },
+      2: { hp: 138, atk: 29, def: 12 },
+      3: { hp: 171, atk: 36, def: 15 },
+    },
+    skill1: {
+      id: 'happy_effect',
+      name: 'ハッピ～ エフェクト！',
+      apCost: 1,
+      targetType: 'single_enemy',
+      powerMult: 0.9,
+      summary: '蝶影星光单体攻击，全队 +14 护盾、施加 1 回合虚弱并 +10% Encore。',
+    },
+    skill2: {
+      id: 'hatsukoi_butterfly',
+      name: '初恋バタフライ',
+      apCost: 2,
+      targetType: 'all_enemies',
+      powerMult: 1.25,
+      summary: '全体金蝶星阵伤害，施加 2 回合破甲并使下 1 次技能必暴（不叠加）；轨内有 Vi 音符时额外全队 +18 护盾与 +15% Encore。',
+    },
+    benchAura: {
+      id: 'shogi_slow_deduction',
+      name: '将棋慢步推演',
+      summary: '我方护盾跨回合额外保留 35%（叠加至多 80%），触发 Vi×3 或三维协奏时额外 +12% Encore。',
+    },
+    star3Awakening: {
+      id: 'miya_star3',
+      name: 'ふわりずむ',
+      summary: '1 AP 技额外为血量最低队友回复 10% 生命；每战首次释放 2 AP 技返还 +1 AP 并清除全部杂音。',
+    },
+    mmBurstSkill: {
+      id: 'star_chess_butterfly_finale',
+      name: '星辰棋局・蝶舞终章',
+      summary: '全队回复 25% 生命并 +32 护盾，敌方全体施加 2 回合破甲与虚弱并造成全体穿甲星光暴击。',
+    },
+    stageBubbles: ['唔唔～按自己的步调慢慢推进就好了哦♪', '金色蝴蝶好像飞到大家身边了呢～', '这一步棋，已经提前算好咯♪'],
   },
 ];
 

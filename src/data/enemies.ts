@@ -224,7 +224,7 @@ export const ENEMIES: EnemyConfig[] = [
     flavorBio: '高居天空魔王殿王座的绝美大魔王（天空桥朋花 役），被暴走剧本笼罩而化身终极试炼，等待着勇者一行人以响彻云霄的协奏将她唤醒。',
     battleLines: ['子豚ちゃん们，向本魔王俯首称臣吧～♪', '终幕的暗黑咏唱开始了…', '绝望的终曲，正等待着你们！'],
     isRescueRole: true,
-    rescueDialogue: '天空桥朋花：「呼呼…本魔王居然败给了子豚ちゃん们的协奏呢～真是场无可挑剔的精彩演出，制作人♪」',
+    rescueDialogue: '天空桥朋花：「うふふ♪ 本魔王居然败给了子豚ちゃん们的协奏呢～真是场无可挑剔的精彩演出，制作人♪」',
     intents: [
       { type: 'aoe_attack', label: '魔王黑翼冲击', power: 121 },
       { type: 'armor', label: '暗影王座裁决', armor: 122, power: 135 },

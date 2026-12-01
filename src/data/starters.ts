@@ -1,13 +1,13 @@
 import type { StarterPackConfig } from '../types/game';
 
 /**
- * 4 completely disjoint 3-idol starter packs covering all 12 MVP idols.
+ * 4 disjoint classic 3-idol unit starter packs (12 starter idols; remaining 9 idols recruited in-run).
  */
 export const STARTER_PACKS: StarterPackConfig[] = [
   {
-    id: 'starter_signals',
-    name: '王道信号灯',
-    tagline: '勇者 + 水月影忍 + 光刃战姬，均衡输出与高暴击的标准开局',
+    id: 'starter_spm',
+    name: 'Strawberry Pop Moon',
+    tagline: '王道均衡速杀、剑气叠层与高暴击的标准开局',
     leaderId: 'mirai',
     idolIds: ['mirai', 'shizuka', 'tsubasa'],
     starterRelicId: 'theater_ticket',
@@ -15,33 +15,33 @@ export const STARTER_PACKS: StarterPackConfig[] = [
     accentColor: '#ff6ba9',
   },
   {
-    id: 'starter_storm',
-    name: '空想电波风暴',
-    tagline: '天空勇者 + 圣剑姬骑士 + 沉默奇术师，主打高爆发与破甲控场',
-    leaderId: 'yuriko',
-    idolIds: ['yuriko', 'anna', 'mizuki'],
-    starterRelicId: 'anna_handheld',
-    starterPocketCardIds: ['sound_cleanse'],
+    id: 'starter_tristar',
+    name: 'TriStar Vision',
+    tagline: '天然三色齐备的三维协奏与协同连携铁三角',
+    leaderId: 'kotoha',
+    idolIds: ['kotoha', 'megumi', 'elena'],
+    starterRelicId: 'tristar_baton',
+    starterPocketCardIds: ['double_harmony'],
+    accentColor: '#4fb3a3',
+  },
+  {
+    id: 'starter_hanasakuya',
+    name: '花咲夜（Hanasakuya）',
+    tagline: '开局激活 Fairy×2 且三色齐备的和风灵巧弹反、蓄印一闪与圣母控场队',
+    leaderId: 'tsumugi',
+    idolIds: ['tsumugi', 'emily', 'tomoka'],
+    starterRelicId: 'hanasakuya_fan',
+    starterPocketCardIds: ['guard_formation'],
     accentColor: '#a67dff',
   },
   {
-    id: 'starter_tea_party',
-    name: '童话与大人茶会',
-    tagline: '大魔法师 + 破魔巫女 + 魅惑魔女，护盾续航兼备金币爆发',
-    leaderId: 'matsuri',
-    idolIds: ['matsuri', 'emily', 'konomi'],
-    starterRelicId: 'marshmallow_jar',
-    starterPocketCardIds: ['guard_formation'],
-    accentColor: '#5ad2c1',
-  },
-  {
-    id: 'starter_songstress',
-    name: '歌姬与摇滚金泽',
-    tagline: '圣咏修女 + 和风舞姬 + 任侠剑客，铜墙铁壁奶盾配穿甲灵舞',
-    leaderId: 'kaori',
-    idolIds: ['kaori', 'tsumugi', 'julia'],
-    starterRelicId: 'unfinished_score',
-    starterPocketCardIds: ['stamina_candy_pack'],
-    accentColor: '#4cb5ff',
+    id: 'starter_tintme',
+    name: 'TIntMe!',
+    tagline: '高频 Vi×3 叠盾充能、探险获金与 Encore 下克上逆袭队',
+    leaderId: 'momoko',
+    idolIds: ['momoko', 'iku', 'tamaki'],
+    starterRelicId: 'tintme_picture_book',
+    starterPocketCardIds: ['quick_encore_charge'],
+    accentColor: '#efb864',
   },
 ];

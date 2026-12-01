@@ -22,7 +22,7 @@ import { IDOLS, IDOL_MAP } from '../idols';
 import { RELICS, RELIC_MAP } from '../relics';
 import { SCENARIOS } from '../scenarios';
 import { STARTER_PACKS } from '../starters';
-import { buildStoryScene, type StorySceneKey } from '../story';
+import { buildStoryScene, getRescueDialogue, type StorySceneKey } from '../story';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from '../synergies';
 import type { Camp, IdolId, Specialty } from '../../types/game';
 
@@ -35,8 +35,8 @@ function readPngDimensions(filePath: string): { width: number; height: number } 
 }
 
 describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
-  it('has 12 idols with 4-4-4 Camp and GREE-canon 5 Vo / 3 Da / 4 Vi distribution (all 3 specs per camp)', () => {
-    expect(IDOLS).toHaveLength(12);
+  it('has 21 idols with 7-7-7 Camp and 7 Vo / 6 Da / 8 Vi distribution (all 3 specs per camp)', () => {
+    expect(IDOLS).toHaveLength(21);
 
     const campCounts: Record<Camp, number> = { princess: 0, fairy: 0, angel: 0 };
     const specCounts: Record<Specialty, number> = { vocal: 0, dance: 0, visual: 0 };
@@ -58,36 +58,45 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
       expect(idol.stageBubbles.length).toBeGreaterThanOrEqual(2);
     }
 
-    expect(campCounts).toEqual({ princess: 4, fairy: 4, angel: 4 });
-    expect(specCounts).toEqual({ vocal: 5, dance: 3, visual: 4 });
+    expect(campCounts).toEqual({ princess: 7, fairy: 7, angel: 7 });
+    expect(specCounts).toEqual({ vocal: 7, dance: 6, visual: 8 });
     expect(specsPerCamp.princess.size).toBe(3);
     expect(specsPerCamp.fairy.size).toBe(3);
     expect(specsPerCamp.angel.size).toBe(3);
   });
 
-  it('has 9 valid official unit synergies and every idol belongs to at least 1 unit', () => {
-    expect(UNIT_SYNERGIES).toHaveLength(9);
+  it('has 21 valid zero-missing-member unit synergies and every idol belongs to >=2 full units', () => {
+    expect(UNIT_SYNERGIES).toHaveLength(21);
     expect(CAMP_SYNERGIES).toHaveLength(3);
 
-    const coveredIdols = new Set<IdolId>();
+    const unitCountPerIdol = new Map<IdolId, number>();
     for (const unit of UNIT_SYNERGIES) {
       expect(unit.members.length).toBeGreaterThanOrEqual(2);
       for (const memberId of unit.members) {
         expect(IDOL_MAP[memberId]).toBeDefined();
-        coveredIdols.add(memberId);
+        unitCountPerIdol.set(memberId, (unitCountPerIdol.get(memberId) ?? 0) + 1);
       }
     }
-    expect(coveredIdols.size).toBe(12);
+    expect(unitCountPerIdol.size).toBe(21);
+    for (const idol of IDOLS) {
+      expect(unitCountPerIdol.get(idol.id) ?? 0).toBeGreaterThanOrEqual(2);
+    }
   });
 
-  it('has 4 disjoint 3-idol starter packs covering all 12 idols, each activating >=1 unit synergy', () => {
+  it('has 4 disjoint 3-idol starter packs covering 12 starter idols, each activating >=1 unit synergy and unique starter relic', () => {
     expect(STARTER_PACKS).toHaveLength(4);
     const seen = new Set<IdolId>();
+    const seenRelics = new Set<string>();
 
     for (const pack of STARTER_PACKS) {
       expect(pack.idolIds).toHaveLength(3);
       expect(pack.idolIds).toContain(pack.leaderId);
-      expect(RELIC_MAP[pack.starterRelicId]).toBeDefined();
+      const relic = RELIC_MAP[pack.starterRelicId];
+      expect(relic).toBeDefined();
+      expect(relic.rarity).toBe('starter');
+      expect(seenRelics.has(pack.starterRelicId)).toBe(false);
+      seenRelics.add(pack.starterRelicId);
+
       for (const cardId of pack.starterPocketCardIds) {
         expect(CARD_MAP[cardId]).toBeDefined();
       }
@@ -104,6 +113,7 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
     }
 
     expect(seen.size).toBe(12);
+    expect(RELICS.filter((r) => r.rarity === 'starter')).toHaveLength(4);
   });
 
   it('has valid scenarios, 4 acts with canon enemy encounters, cards, and relics', () => {
@@ -123,7 +133,7 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
     }
 
     expect(TACTICAL_CARDS.length).toBeGreaterThanOrEqual(8);
-    expect(RELICS.length).toBeGreaterThanOrEqual(23);
+    expect(RELICS.length).toBeGreaterThanOrEqual(26);
     expect(THEATER_EVENTS.length).toBeGreaterThanOrEqual(10);
 
     // Terminology consistency & canon villain cast checks
@@ -166,6 +176,17 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
     const proMirai = buildStoryScene('prologue', 'mirai', ['mirai', 'shizuka', 'tsubasa']);
     expect(proMirai.lines[1].text).toContain('RPG');
     expect(proMirai.lines[2].text).toContain('等等');
+
+    // Verify Tomoka Act 3 Boss light/dark mirror easter egg and strict Maria speech discipline
+    const mirrorIntro = buildStoryScene('boss_intro_3', 'tsumugi', ['tsumugi', 'emily', 'tomoka']);
+    const mirrorIntroText = mirrorIntro.lines.map((l) => l.text).join(' ');
+    expect(mirrorIntroText).toContain('うふふ♪');
+    expect(mirrorIntroText).not.toContain('ほほほ');
+
+    const mirrorRescue = getRescueDialogue('boss_demon_queen', ['tsumugi', 'emily', 'tomoka']) ?? '';
+    expect(mirrorRescue).toContain('うふふ♪');
+    expect(mirrorRescue).not.toContain('ほほほ');
+    expect(IDOL_MAP.tomoka.stageBubbles.join(' ')).not.toContain('ほほほ');
   });
 
   it('has all source PNGs, packed <=1024x1024 atlases, synchronized manifest frames, and hashed background assets', () => {

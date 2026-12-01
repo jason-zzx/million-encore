@@ -43,7 +43,7 @@ import { ACT_FORECASTS, SUDDEN_BONUSES, THEATER_EVENTS } from './data/events';
 import { IDOLS, IDOL_MAP } from './data/idols';
 import { RELIC_MAP, RELICS } from './data/relics';
 import { STARTER_PACKS } from './data/starters';
-import { buildStoryScene, type StoryScene, type StorySceneKey } from './data/story';
+import { buildStoryScene, getRescueDialogue, type StoryScene, type StorySceneKey } from './data/story';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from './data/synergies';
 import {
   applyPostBattleToRoster,
@@ -896,7 +896,8 @@ export function App() {
     setBattleBanner('★ 战斗胜利！ ★');
 
     const rescueEnemy = resolvedBattle.enemies.find((e) => ENEMY_MAP[e.configId].isRescueRole);
-    const rescueText = rescueEnemy ? ENEMY_MAP[rescueEnemy.configId].rescueDialogue ?? undefined : undefined;
+    const partyIds = [...resolvedBattle.active, ...resolvedBattle.bench].map((i) => i.id);
+    const rescueText = rescueEnemy ? getRescueDialogue(rescueEnemy.configId, partyIds) : undefined;
 
     let updatedRun = applyPostBattleToRoster(currentRun, resolvedBattle);
     if (updatedRun.map.currentNodeId) {
@@ -4209,7 +4210,7 @@ export function App() {
               </div>
             </div>
             <div className="scroll-inner">
-              <strong style={{ fontSize: 13 }}>偶像图鉴 ({meta.seenIdols.length}/12)</strong>
+              <strong style={{ fontSize: 13 }}>偶像图鉴 ({meta.seenIdols.length}/{IDOLS.length})</strong>
               <div className="codex-idol-grid">
                 {IDOLS.map((idol) => {
                   const unlocked = meta.seenIdols.includes(idol.id);
@@ -4235,7 +4236,7 @@ export function App() {
                 })}
               </div>
 
-              <strong style={{ fontSize: 13, marginTop: 6 }}>羁绊组合图鉴 ({meta.triggeredUnits.length}/9)</strong>
+              <strong style={{ fontSize: 13, marginTop: 6 }}>羁绊组合图鉴 ({meta.triggeredUnits.length}/{UNIT_SYNERGIES.length})</strong>
               <div className="summary-chip-wrap">
                 {UNIT_SYNERGIES.map((u) => {
                   const unlocked = meta.triggeredUnits.includes(u.id);

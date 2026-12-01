@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ENEMY_MAP } from '../../data/enemies';
 import { IDOL_MAP } from '../../data/idols';
 import {
   applyPostBattleToRoster,
@@ -553,5 +554,136 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(defeatMeta.clearedNormalCount).toBe(0);
     expect(defeatMeta.defeatedEnemies).toEqual(['akane_doll', 'mini_chupa', 'gyokai_trooper']);
     expect(defeatMeta.defeatedEnemies).not.toContain('boss_chupacabra');
+  });
+
+  it('implements the 3 new starter relics (tristar_baton, hanasakuya_fan, tintme_picture_book)', () => {
+    // 1. tristar_baton: Trinity grants +10% perm ATK & first-per-turn +1 AP
+    const triRun = makeTestRun(['kotoha', 'megumi', 'elena']);
+    triRun.relicIds = ['tristar_baton'];
+    let bTri = createBattleState(triRun, ['boss_chupacabra']);
+    bTri = { ...bTri, resonanceTrack: ['vocal', 'visual'] };
+    const apBefore = bTri.ap;
+    bTri = useIdolSkill(bTri, 'elena', 1); // Da completes Trinity -> -1 AP +1 AP from baton = net 0
+    expect(bTri.ap).toBe(apBefore);
+    expect(bTri.active[0].atkBuffPct).toBe(10);
+
+    // 2. hanasakuya_fan: mark detonation refunds +1 AP & +10 shield; enemy-turn evade counter carries +1 AP to next turn
+    const hanaRun = makeTestRun(['tsumugi', 'emily', 'tomoka']);
+    hanaRun.relicIds = ['hanasakuya_fan'];
+    let bHana = createBattleState(hanaRun, ['akane_doll']);
+    // Hanasakuya unit starts with Tsumugi 2 marks & Emily 1 evade
+    expect(bHana.active[0].marks).toBe(2);
+    expect(bHana.active[1].evadeCharges).toBe(1);
+    const apPreMark = bHana.ap;
+    bHana = useIdolSkill(bHana, 'tsumugi', 2); // -2 AP + 1 AP from fan
+    expect(bHana.ap).toBe(apPreMark - 1);
+    expect(bHana.active[0].shield).toBeGreaterThanOrEqual(10);
+
+    // On new turn, enemy hitting Emily's evade triggers hanasakuya_fan -> next player turn starts with maxAp + 1
+    bHana = beginNextPlayerTurn(bHana);
+    bHana = {
+      ...bHana,
+      active: [bHana.active[1], bHana.active[0], bHana.active[2]], // Emily frontline with 1 evade
+    };
+    bHana = endPlayerTurn(bHana);
+    expect(bHana.ap).toBe(bHana.maxAp + 1);
+
+    // 3. tintme_picture_book: 1 AP skills grant +6 extra Encore; Ult/Burst grants +12% perm ATK
+    const tinRun = makeTestRun(['momoko', 'iku', 'tamaki']);
+    tinRun.relicIds = ['tintme_picture_book'];
+    let bTin = createBattleState(tinRun, ['boss_chupacabra']);
+    bTin = useIdolSkill(bTin, 'tamaki', 1); // base 8 + 6 book = 14 * 1.25 (TIntMe!, only 1 Angel) = 18
+    expect(bTin.encoreGauge).toBe(18);
+    bTin = { ...bTin, encoreGauge: 100 };
+    bTin = useUnitUltimate(bTin, 'tintme');
+    expect(bTin.active[0].atkBuffPct).toBe(12);
+  });
+
+  it('implements 9 new idols skills, bench auras, star-3 awakenings, and MM personal bursts', () => {
+    // Kotoha bench (+16 frontline shield, -12% damage) + Miya bench (shield keep +35%, cap 80%) + Tomoka bench end-turn heal
+    const benchRun = makeTestRun(['kotoha', 'iku', 'umi'], ['miya', 'tomoka']);
+    benchRun.roster.kotoha.stars = 3;
+    benchRun.roster.iku.stars = 3;
+    benchRun.roster.umi.stars = 3;
+    let b = createBattleState(benchRun, ['boss_chupacabra']);
+    b = useIdolSkill(b, 'iku', 1);
+    const ikuShieldPre = b.active[1].shield;
+    b = beginNextPlayerTurn(b);
+    expect(b.active[1].shield).toBe(Math.floor(ikuShieldPre * 0.8)); // 0.5 + 0.35 Miya capped at 0.8
+
+    // Umi ★3 2AP skill refunds +1 AP & +5% perm ATK; Kotoha bench protects frontline (+16 shield + theater_ticket +8 = 24)
+    const kotohaBenchRun = makeTestRun(['umi', 'iku', 'momoko'], ['kotoha', 'tomoka']);
+    kotohaBenchRun.roster.umi.stars = 3;
+    let bUmi = createBattleState(kotohaBenchRun, ['akane_doll']);
+    expect(bUmi.active[0].shield).toBe(24);
+    const apUmiPre = bUmi.ap;
+    bUmi = useIdolSkill(bUmi, 'umi', 2);
+    expect(bUmi.ap).toBe(apUmiPre - 1); // -2 AP + 1 AP from Umi ★3
+    expect(bUmi.active[0].atkBuffPct).toBe(15); // theater_ticket +10 + Umi ★3 +5
+
+    // Megumi ★3 Hearty!! triggers follow-up on ally 2AP skill; Tamaki ★3 4-hit bounce + bench +20G
+    const megumiRun = makeTestRun(['megumi', 'momoko', 'elena'], ['tamaki']);
+    megumiRun.roster.megumi.stars = 3;
+    megumiRun.roster.elena.stars = 3;
+    let bMeg = createBattleState(megumiRun, ['boss_chupacabra']);
+    bMeg = useIdolSkill(bMeg, 'momoko', 2); // triggers Megumi Hearty!! follow-up
+    expect(bMeg.events.some((e) => e.actorId === 'megumi')).toBe(true);
+    const postMeg = applyPostBattleToRoster(megumiRun, bMeg);
+    expect(postMeg.funds).toBeGreaterThanOrEqual(megumiRun.funds + ENEMY_MAP.boss_chupacabra.goldReward + 20);
+
+    // Miya ★3 first 2AP skill refunds +1 AP & cleanses jam; MM personal bursts execute cleanly
+    const miyaRun = makeTestRun(['miya', 'tomoka', 'momoko'], [], 'million_mix');
+    miyaRun.roster.miya.stars = 3;
+    let bMiya = createBattleState(miyaRun, ['boss_chupacabra']);
+    bMiya = { ...bMiya, resonanceTrack: ['jam', 'visual'], encoreGauge: 100 };
+    const apMiyaPre = bMiya.ap;
+    bMiya = useIdolSkill(bMiya, 'miya', 2);
+    expect(bMiya.ap).toBe(apMiyaPre - 1);
+    expect(bMiya.resonanceTrack).toEqual(['visual', 'visual']); // jam cleansed, Vi added
+    bMiya = usePersonalBurst(bMiya, 'tomoka');
+    expect(bMiya.enemies[0].vulnerableTurns).toBeGreaterThanOrEqual(2);
+    expect(bMiya.enemies[0].weakTurns).toBeGreaterThanOrEqual(2);
+  });
+
+  it('implements all 12 new official unit synergies passives and Cut-in Ultimates', () => {
+    // Last Actress 3/5 partial & 5/5 full (+1 AP on first 2AP skill)
+    const laPartial = createBattleState(makeTestRun(['kotoha', 'momoko', 'tsumugi']), ['boss_chupacabra']);
+    expect(laPartial.partialUnitIds).toContain('last_actress');
+    const laFullRun = makeTestRun(['kotoha', 'momoko', 'tsumugi', 'mizuki', 'konomi']);
+    let bLa = createBattleState(laFullRun, ['boss_chupacabra']);
+    expect(bLa.activeUnitIds).toContain('last_actress');
+    const apLa = bLa.ap;
+    bLa = useIdolSkill(bLa, 'mizuki', 2);
+    expect(bLa.ap).toBe(apLa - 1);
+    bLa = { ...bLa, encoreGauge: 100 };
+    bLa = useUnitUltimate(bLa, 'last_actress');
+    expect(bLa.enemies[0].armor).toBe(0);
+
+    // EScape follow-up + Mighty Sailors shield-break Encore & ult interrupt + Hello Your Angel heal->shield
+    const escRun = makeTestRun(['megumi', 'julia', 'tsubasa', 'umi', 'yuriko']);
+    let bEsc = createBattleState(escRun, ['akane_doll']); // akane_doll starts with 22 armor -> Julia s1 breaks 28 armor to 0!
+    expect(bEsc.activeUnitIds).toContain('escape');
+    expect(bEsc.activeUnitIds).toContain('mighty_sailors');
+    bEsc = useIdolSkill(bEsc, 'julia', 1); // breaks armor & applies vuln -> triggers Megumi follow-up & mighty_sailors +15 Encore
+    expect(bEsc.events.some((e) => e.actorId === 'megumi')).toBe(true);
+    expect(bEsc.encoreGauge).toBeGreaterThanOrEqual(23);
+
+    // Hello, Your Angel! converts 50% of heal to shield
+    const hyaRun = makeTestRun(['tomoka', 'iku', 'elena', 'miya']);
+    hyaRun.roster.tomoka.hp = 50;
+    let bHya = createBattleState(hyaRun, ['boss_chupacabra']);
+    expect(bHya.activeUnitIds).toContain('hello_your_angel');
+    expect(bHya.activeUnitIds).toContain('cleasky');
+    bHya = useIdolSkill(bHya, 'tomoka', 1);
+    expect(bHya.active[0].shield).toBeGreaterThan(0);
+
+    // Burning Girl 5/5 stacks +4% perm ATK on multi-hit/follow-up (+ theater_ticket +10 = 14)
+    const bgRun = makeTestRun(['kotoha', 'megumi', 'tamaki', 'umi', 'miya']);
+    let bBg = createBattleState(bgRun, ['boss_chupacabra']);
+    expect(bBg.activeUnitIds).toContain('burning_girl');
+    expect(bBg.activeUnitIds).toContain('understand_understand');
+    bBg = useIdolSkill(bBg, 'tamaki', 2);
+    expect(bBg.burningGirlAtkStacks).toBe(1);
+    expect(bBg.active[0].atkBuffPct).toBe(14);
   });
 });

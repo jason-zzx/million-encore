@@ -10,14 +10,23 @@ export type IdolId =
   | 'yuriko'
   | 'matsuri'
   | 'emily'
+  | 'kotoha'
+  | 'iku'
+  | 'umi'
   | 'shizuka'
   | 'julia'
   | 'tsumugi'
   | 'mizuki'
+  | 'megumi'
+  | 'tomoka'
+  | 'momoko'
   | 'tsubasa'
   | 'kaori'
   | 'anna'
-  | 'konomi';
+  | 'konomi'
+  | 'elena'
+  | 'tamaki'
+  | 'miya';
 
 export type UnitId =
   | 'strawberry_pop_moon'
@@ -28,7 +37,19 @@ export type UnitId =
   | 'decided'
   | 'aile'
   | 'otome_storm'
-  | 'team_8th';
+  | 'team_8th'
+  | 'tristar_vision'
+  | 'hanasakuya'
+  | 'tintme'
+  | 'escape'
+  | 'cut_cut_cut'
+  | 'hello_your_angel'
+  | 'last_actress'
+  | 'burning_girl'
+  | 'cleasky'
+  | 'understand_understand'
+  | 'mighty_sailors'
+  | 'taurus';
 
 export type EnemyId =
   | 'akane_doll'
@@ -294,6 +315,9 @@ export interface BattleIdolState {
   nextCritGuaranteed: boolean;
   evadeCharges: number;
   swappedSkillBoostReady?: boolean;
+  elenaSwapBoostReady?: boolean;
+  nextSkillCritBonus?: number;
+  understandBoostReady?: boolean;
   annaSwitchedThisBattle?: boolean;
   ko: boolean;
 }
@@ -390,11 +414,22 @@ export interface BattleState {
   skillsUsedThisTurn: number;
   firstCheapSkillUsed: boolean;
   firstExpensiveSkillUsed: boolean;
+  turnFlags: Record<string, boolean>;
   firstCardFreeUsed: boolean;
   stepStoolRefundUsed: boolean;
   liftApUsed: boolean;
   kaoriApRefundUsed: boolean;
   daRefundUsed: boolean;
+  tristarBatonAtkStacks: number;
+  hanasakuyaMarkGainThisTurn: number;
+  burningGirlAtkStacks: number;
+  umiStar3AtkStacks: number;
+  megumiHeartyCountThisTurn: number;
+  miyaStar3UsedThisBattle: boolean;
+  nextFollowUpBonusPct: number;
+  turnCritBonus: number;
+  pendingNextTurnAp: number;
+  pendingNextTurnCritBonus: number;
   partyNextCrit: boolean;
   resonancesThisBattle: number;
   ultimatesThisBattle: number;

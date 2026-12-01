@@ -11,7 +11,7 @@ import {
   getTrainingAsset,
 } from '../data/assetManifest';
 import { ENEMY_MAP } from '../data/enemies';
-import { IDOL_MAP } from '../data/idols';
+import { IDOLS, IDOL_MAP } from '../data/idols';
 import { RELIC_MAP } from '../data/relics';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from '../data/synergies';
 import { computeEffectiveMaxHp, computePartySynergies, getScaledEnemyPreview } from '../engine/battleEngine';
@@ -1743,7 +1743,7 @@ export function RunSummaryView({
               </span>
             </div>
             <span className="playbill-cast-count">
-              集结伙伴 {Object.keys(run.roster).length}/12
+              集结伙伴 {Object.keys(run.roster).length}/{IDOLS.length}
             </span>
           </div>
 

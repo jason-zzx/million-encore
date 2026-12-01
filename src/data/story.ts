@@ -1,3 +1,4 @@
+import { ENEMY_MAP } from './enemies';
 import { IDOL_MAP } from './idols';
 import type { Difficulty, EnemyId, IdolId } from '../types/game';
 
@@ -48,6 +49,15 @@ const PROLOGUE_LINES: Record<IdolId, string> = {
   kaori: '哎呀呀，彩排时的灯光突然变成了不可思议的传送门呢。愿纯白的歌声护佑大家，一起稳步前进吧♪',
   tsumugi: '莫、莫非这一切都是制作人为了锻炼偶像们的野外求生能力而暗中准备的严酷特训……！？虽然难以理解，但白石䌷绝不会认输的！',
   julia: '喂喂，搭档，这展开也太离谱了吧……算了，既然都到这份上了，就用摇滚和歌声把这群失控剧本全劈开吧！',
+  kotoha: '大家不要慌张，先确认彼此的站位和道具……只要像平时彩排那样互相配合，一定能平安回去的！',
+  iku: '哇…舞台一下子变成真正的冒险世界了！既然如此，就由已经成为成熟淑女的育来带大家探索吧♪',
+  umi: '好耶——！感觉比平常的体能训练还要刺激嘛！只要全速冲刺，不管什么异世界关卡都能一口气突破！',
+  megumi: '哇哦，这个展开虽然有点超纲，不过既然都站在异界舞台上了，就让我们潇洒地漂亮通关吧♪',
+  tomoka: 'うふふ♪ 真是不可思议的奇幻剧幕呢。只要有制作人与诸位并肩同行，哪怕前面是迷雾重重的异界也无需担忧哦♪',
+  momoko: '哼、制作人可别光顾着看风景哦！不管跑到哪个世界，舞台的主角位置桃子可都不会让给别人♪',
+  elena: '哇啊～好壮观的异界景色！既然连舞台都在闪闪发光，大家就一起用狂欢节的气势开心闯关吧♪',
+  tamaki: '大哥哥快看！好像有很多平时见不到的宝藏和怪兽在等着咱们呢！ハイホー探险队，全员出发——♪',
+  miya: '唔唔～周围的风景一口气全都变样了呢。不过越是这种时候，越要不慌不忙地走好每一步哦～',
 };
 
 const CHUPACABRA_REACTIONS: Record<IdolId, string> = {
@@ -63,6 +73,15 @@ const CHUPACABRA_REACTIONS: Record<IdolId, string> = {
   kaori: '哎呀，那位浑身长满绒毛的先生就是卓柏卡布拉王吗？叫声好洪亮呀，简直和男低音咏叹调一样呢♪',
   tsumugi: '连、连这种传闻中的未确认生物都实体化了！？剧场后台池塘平时到底养着什么不得了的东西啊……！',
   julia: '切，真亏那只大块头卓柏卡布拉从剧场池塘一路跑到这断崖上面。来吧，用舞台音浪让它老实躺平！',
+  kotoha: '那只巨大的卓柏卡布拉王，气势比彩排剧本里写得还要凶猛呢……大家记得注意轮换护盾，别被正面震飞了！',
+  iku: '好大一只毛茸茸的怪兽！不过只要大家齐心协力展开防护，再强的咆哮也一定能顶住的！',
+  umi: '噢噢——！块头那么大，打起来肯定特别带劲！看我冲上去先给它来一记直拳！',
+  megumi: '哇，这只卓柏卡布拉王连体型都强化了一圈啊！正好，拿它当成咱们连携配合的试金石吧♪',
+  tomoka: 'うふふ♪ 站在悬崖上放声咆哮的卓柏卡布拉先生，精神似乎太过于充沛了呢。就由我们用圣咏让它稍微冷静一下吧♪',
+  momoko: '个头大可不代表就能赢过桃子！制作人，看好怎么从正面打破它的架势吧！',
+  elena: '好厉害的吼声！不过越是热闹的对手，越适合用桑巴节奏把它掀翻呢～♪',
+  tamaki: '哇啊！是超级大只的卓柏卡布拉王！感觉跟恐龙一样威风呢——要跟它痛快较量一场哦♪',
+  miya: '唔唔～站在悬崖上的卓柏卡布拉先生，看上去有点不好对付呢。慢慢拆解它的动作吧～',
 };
 
 const EPILOGUE_REACTIONS: Record<IdolId, string> = {
@@ -78,6 +97,15 @@ const EPILOGUE_REACTIONS: Record<IdolId, string> = {
   kaori: '大家平安回来比什么都重要♪ 这段跨越几个世界的合奏体验，一定能让接下来的正式公演更加闪耀吧。',
   tsumugi: '原、原来并非制作人的恶趣味特训，而是真的发生了异世界剧本暴走吗……实在非常抱歉我刚才擅自误会了！但这确实是很宝贵的经历。',
   julia: '总算把那群吵闹的家伙全摆平了。走吧搭档，排练室里的吉他正等着咱们正式开唱呢！',
+  kotoha: '呼……所有成员都平安归队真是太好了。制作人，接下来的剧场公演也请继续交给我们吧！',
+  iku: '圆满通关回家啦！今天的冒险故事，育一定要一字不漏地写进冒险笔记里才行♪',
+  umi: '呼——！痛痛快快大闹了一场，状态简直好到不行！制作人，趁热打铁再来一组公演排练吧♪',
+  megumi: '完美收工！和大家一起闯过这么多异界关卡，感觉默契比以前更上一层楼了呢♪',
+  tomoka: 'うふふ♪ 所有的剧幕都已温柔地归回原位了呢。今天真是段令圣母也倍感欣慰的精彩旅程，辛苦您了，制作人♪',
+  momoko: '这下可证明桃子也是能独当一面的主力了吧？……作为奖励，回去以后可要多陪桃子聊会儿天哦，哥哥。',
+  elena: '大家一起平安凯旋啦♪ 今晚就在剧场休息室里办一场热热闹闹的庆功派对吧！',
+  tamaki: '探险大成功——♪ 带回了好多闪闪发光的回忆和战利品呢，大哥哥！下次再去更厉害的地方冒险吧！',
+  miya: '唔唔～不知不觉就平安回到剧场了呢。看来这一局，是大家一起稳稳赢下来了哦～♪',
 };
 
 function pickCompanion(partyIds: IdolId[], exclude: IdolId[]): IdolId {
@@ -282,6 +310,42 @@ export function buildStoryScene(
   }
 
   if (key === 'boss_intro_3') {
+    if (uniqueParty.includes('tomoka')) {
+      const other = pickCompanion(uniqueParty, ['tomoka']);
+      const lines: StoryLine[] = [
+        {
+          speakerType: 'enemy',
+          speakerId: 'boss_demon_queen',
+          speakerName: '天空魔王·天空桥朋花',
+          text: 'うふふ♪ 真是奇妙的镜面呢……竟然能在这里，迎面见到依然站在光明骑士团身侧的“另一个自己”。',
+        },
+        {
+          speakerType: 'idol',
+          speakerId: 'tomoka',
+          speakerName: idolLabel('tomoka'),
+          text: 'うふふ♪ 彼此彼此呢，坐在高高王座上的“我”。不过即便身披魔王的外衣，您眼里注视着的，也依然是迷途的小猪仔们吧？',
+        },
+        {
+          speakerType: 'enemy',
+          speakerId: 'boss_demon_queen',
+          speakerName: '天空魔王·天空桥朋花',
+          text: 'うふふ♪ 既然连圣母都这么说了，那这场光与暗的共演，就更不能怠慢制作人与子豚ちゃん们了呢。请优雅地献上您们的合奏吧♪',
+        },
+      ];
+      if (other !== 'tomoka') {
+        lines.push({
+          speakerType: 'idol',
+          speakerId: other,
+          speakerName: idolLabel(other),
+          text: '总、总觉得两位朋花小姐用这么温柔的语气对峙，气场反而更加深不可测了……总之大家一定要稳住阵脚！',
+        });
+      }
+      return {
+        id: 'boss_intro_3',
+        title: '魔王殿 · 光与暗的圣母镜像',
+        lines,
+      };
+    }
     return {
       id: 'boss_intro_3',
       title: '魔王殿 · 俯瞰苍穹的王座',
@@ -356,6 +420,7 @@ export function buildStoryScene(
     };
   }
 
+  const hasTomokaMirror = uniqueParty.includes('tomoka');
   return {
     id: 'epilogue_normal',
     title: '闭幕安可 · 回到 765 剧场',
@@ -363,7 +428,9 @@ export function buildStoryScene(
       {
         speakerType: 'narrator',
         speakerName: '剧场旁白',
-        text: '伴随着天空魔王清醒时那抹优雅而温柔的微笑，暴走剧本的封面缓缓合拢，柔和的光门送着众人平安踏回 765 剧场的排练室。',
+        text: hasTomokaMirror
+          ? '伴随着王座上的天空魔王与圣母朋花相视一笑、光暗两道幻影重新融回同一份剧本之中，暴走剧本的封面缓缓合拢，柔和的光门送着众人平安踏回 765 剧场的排练室。'
+          : '伴随着天空魔王清醒时那抹优雅而温柔的微笑，暴走剧本的封面缓缓合拢，柔和的光门送着众人平安踏回 765 剧场的排练室。',
       },
       {
         speakerType: 'idol',
@@ -386,4 +453,11 @@ export function buildStoryScene(
         : []),
     ],
   };
+}
+
+export function getRescueDialogue(enemyId: EnemyId, partyIds: IdolId[]): string | undefined {
+  if (enemyId === 'boss_demon_queen' && partyIds.includes('tomoka')) {
+    return '天空桥朋花：「うふふ♪ 光明与暗影的剧本终于再次合而为一了呢。无论是圣母还是魔王，都会一如既往地守护着您与子豚ちゃん们哦，制作人♪」';
+  }
+  return ENEMY_MAP[enemyId].rescueDialogue;
 }

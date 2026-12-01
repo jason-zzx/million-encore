@@ -242,7 +242,7 @@ export function GameplayGuideModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <p>
                   每回合全队共享 AP，可自由分配给前排偶像释放 <strong>1 AP 常用技</strong> 或{' '}
-                  <strong>2 AP 招牌技</strong>，前排站位在战斗中可随时免费调换。
+                  <strong>2 AP 招牌技</strong>；前排站位可在战斗中随时调换（普通难度免费，MM 难度与后援换人共享每回合 1 次免费额度）。
                 </p>
               </div>
               <div className="guide-item-card">
@@ -314,7 +314,7 @@ export function GameplayGuideModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <p>
                   出招与共鸣会积攒 Encore 槽；充能达 <strong>100%</strong> 时，若队伍凑齐特定官方偶像组合，即可发动专属{' '}
-                  <strong>Cut-in 组合必杀技</strong>（未凑齐组合也可释放全队齐唱必杀）。
+                  <strong>Cut-in 组合必杀技</strong>（5 人大组凑齐 3 人即可激活初级羁绊与初级必杀；未凑齐组合也可释放全队齐唱必杀）。
                 </p>
               </div>
               <div className="guide-item-card">
