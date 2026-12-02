@@ -203,14 +203,11 @@ def pixelize_crisp(
     nw = max(1, round(cw * scale))
     nh = max(1, round(ch * scale))
 
-    inter_w = min(cw, max(nw * 4, 256))
-    inter_h = min(ch, max(nh * 4, 256))
-    inter = crop.resize((inter_w, inter_h), Image.Resampling.NEAREST)
-    rgb = ImageEnhance.Color(inter.convert("RGB")).enhance(color_enh)
+    rgb = ImageEnhance.Color(crop.convert("RGB")).enhance(color_enh)
     rgb = ImageEnhance.Contrast(rgb).enhance(contrast_enh)
 
     rgb_data = list(rgb.get_flattened_data() if hasattr(rgb, "get_flattened_data") else rgb.getdata())
-    a_chan = inter.getchannel("A")
+    a_chan = crop.getchannel("A")
     a_data = list(a_chan.get_flattened_data() if hasattr(a_chan, "get_flattened_data") else a_chan.getdata())
     fg_pixels = [c for c, a in zip(rgb_data, a_data) if a >= 128]
     if not fg_pixels:
@@ -221,17 +218,17 @@ def pixelize_crisp(
     pal = strip.quantize(colors=colors, method=Image.Quantize.MEDIANCUT, dither=Image.Dither.NONE)
     q_rgb = rgb.quantize(palette=pal, dither=Image.Dither.NONE).convert("RGB")
 
-    ipx = inter.load()
+    ipx = crop.load()
     qpx = q_rgb.load()
     small = Image.new("RGBA", (nw, nh), (0, 0, 0, 0))
     spx = small.load()
 
     for gy in range(nh):
-        y0 = int(gy * inter_h / nh)
-        y1 = max(y0 + 1, int((gy + 1) * inter_h / nh))
+        y0 = int(gy * ch / nh)
+        y1 = max(y0 + 1, int((gy + 1) * ch / nh))
         for gx in range(nw):
-            x0 = int(gx * inter_w / nw)
-            x1 = max(x0 + 1, int((gx + 1) * inter_w / nw))
+            x0 = int(gx * cw / nw)
+            x1 = max(x0 + 1, int((gx + 1) * cw / nw))
             total = (x1 - x0) * (y1 - y0)
             counts: Counter[tuple[int, int, int]] = Counter()
             opaque = 0
