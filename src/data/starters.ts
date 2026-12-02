@@ -26,7 +26,7 @@ export const STARTER_PACKS: StarterPackConfig[] = [
   },
   {
     id: 'starter_hanasakuya',
-    name: '花咲夜（Hanasakuya）',
+    name: '花咲夜',
     tagline: '开局激活 Fairy×2 且三色齐备的和风灵巧弹反、蓄印一闪与圣母控场队',
     leaderId: 'tsumugi',
     idolIds: ['tsumugi', 'emily', 'tomoka'],

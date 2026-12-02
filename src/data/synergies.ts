@@ -159,7 +159,7 @@ export const UNIT_SYNERGIES: UnitSynergyConfig[] = [
   },
   {
     id: 'burning_girl',
-    name: '灼热少女（Burning Girl）',
+    name: '灼热少女',
     members: ['kotoha', 'megumi', 'tamaki', 'umi', 'miya'],
     partialCount: 3,
     partialEffectSummary: '3人：协同与多段攻击伤害 +20%。',

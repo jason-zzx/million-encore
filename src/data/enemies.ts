@@ -35,7 +35,7 @@ export const ENEMIES: EnemyConfig[] = [
     armorStart: 26,
     goldReward: 17,
     flavorBio: '潜伏在 765 剧场秘境池塘底部的神秘未确认生物，据传是用钓鱼竿才能钓上来的珍稀怪兽。',
-    battleLines: ['卓柏卡布拉ァッ！！', '休想把本大爷钓起来！', '嘎嗷——！'],
+    battleLines: ['卓柏卡布拉ァッ！！', 'チュパパパ！（休想把本大爷钓起来！）', 'チュパァ——！'],
     intents: [
       { type: 'attack', label: '利爪撕咬', power: 51 },
       { type: 'debuff', label: '怪叫威吓', power: 42 },
@@ -71,7 +71,7 @@ export const ENEMIES: EnemyConfig[] = [
     armorStart: 64,
     goldReward: 68,
     flavorBio: '矗立在断崖绝壁之巅的传说级 UMA 王者，连沙滩排球决赛都要亲自出马镇场子的 765 剧场常客。',
-    battleLines: ['在断崖绝壁上感受颤栗吧！！', 'Do the IDOL!!', '这一声咆哮可接不住吧！'],
+    battleLines: ['チュパカブラァッ！！（在断崖绝壁上感受颤栗吧！！）', 'Do the IDOL!!', 'チュパパァ——！！（这一声咆哮可接不住吧！）'],
     intents: [
       { type: 'attack', label: '断崖重拳', power: 80 },
       { type: 'aoe_attack', label: '狂野震地咆哮', power: 58 },

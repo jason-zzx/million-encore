@@ -92,7 +92,7 @@ export function StoryOverlay({ scene, onFinish }: StoryOverlayProps) {
         <div className="story-footer-row">
           <span className="story-tap-hint">点击对话框继续</span>
           <button type="button" className="pixel-btn pixel-btn-primary" onClick={advance}>
-            <span>{isLast ? '继续出发' : '下一句'}</span>
+            <span>{isLast ? '继续出发' : '继续'}</span>
             <GameIcon name="play" size={12} />
           </button>
         </div>

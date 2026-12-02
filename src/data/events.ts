@@ -27,7 +27,7 @@ export const THEATER_EVENTS: TheaterEventConfig[] = [
     id: 'ev_anna_dungeon_chest',
     title: '迷宫深处的闪光宝箱',
     speakerId: 'anna',
-    dialogue: '制作人…这个箱子的涂装和杏奈玩过的 RPG 隐藏宝箱一模一样…里面有宝物也有陷阱，要怎么处理…zzZ',
+    dialogue: '制作人……这个箱子的涂装和杏奈玩过的 RPG 隐藏宝箱一模一样……里面有宝物也有陷阱，要怎么处理……',
     choices: [
       {
         id: 'open_direct',
@@ -251,8 +251,8 @@ export const SUDDEN_BONUSES: SuddenBonusConfig[] = [
   {
     id: 'sudden_tsubasa_snack',
     title: '突发惊喜：午后甜甜圈补给',
-    speakerId: 'tsubasa',
-    dialogue: '趁着怪物还没发现这里，大家一起把翼藏起来的草莓甜甜圈吃掉吧～立刻恢复满满精神♪',
+    speakerId: 'megumi',
+    dialogue: '趁着怪物还没发现这里，大家先把这些刚带上的甜甜圈分着吃了吧♪ 补充好体力立刻就能精神满满继续出发！',
     rewardLabel: '全队回复 30% 生命，永久攻击 +3',
     effectKey: 'bonus_heal_and_atk',
   },

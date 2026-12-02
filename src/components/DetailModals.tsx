@@ -1901,7 +1901,6 @@ export function RunSummaryView({
           <div className="playbill-bento-box">
             <div className="playbill-bento-head">
               <strong>剧场遗物陈列 ({run.relicIds.length})</strong>
-              <span className="playbill-hint-muted">点击查看</span>
             </div>
             <div className="playbill-relic-grid">
               {run.relicIds.length === 0 ? (

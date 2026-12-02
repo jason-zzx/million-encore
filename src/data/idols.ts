@@ -282,7 +282,7 @@ export const IDOLS: IdolConfig[] = [
       name: 'ZETTAI×BREAK!! 星星魔法',
       summary: '全队回复 25% 生命并 +25 护盾，清除共鸣轨杂音并轰出全体暴击魔法。',
     },
-    stageBubbles: ['我已经是大人的淑女了，交给我吧♪', '动物伙伴们也一起来帮忙哦！', '星光魔剑，全力出击！'],
+    stageBubbles: ['我已经不是小孩子了，交给我吧♪', '动物伙伴们也一起来帮忙哦！', '星光魔剑，全力出击！'],
   },
   {
     id: 'umi',
@@ -790,7 +790,7 @@ export const IDOLS: IdolConfig[] = [
       name: '超载觉醒',
       summary: '切入 ON 态，连续发动 2 次穿甲暴击斩击。',
     },
-    stageBubbles: ['OFF 模式蓄力中…zzZ', 'Switch ON！魔剑解放だぞっ★', '姬骑士杏奈，全速突击！'],
+    stageBubbles: ['OFF 模式……待机蓄力中……', 'Switch ON！魔剑解放だぞっ★', '姬骑士杏奈，全速突击！'],
   },
   {
     id: 'konomi',
@@ -836,7 +836,7 @@ export const IDOLS: IdolConfig[] = [
       name: '水中キャンディ',
       summary: '按金币池增伤（每 25G +24%，上限 +480%）暴击全体敌人。',
     },
-    stageBubbles: ['这就是成年人的魔法哦♪', '金币和胜利我全都要！', '小孩子可模仿不来这一招～'],
+    stageBubbles: ['这就是成年人的魔法哦♪', '演出经费和胜利，可都要稳稳拿下！', '小孩子可模仿不来这一招～'],
   },
   {
     id: 'elena',
@@ -974,7 +974,7 @@ export const IDOLS: IdolConfig[] = [
       name: '星辰棋局・蝶舞终章',
       summary: '全队回复 25% 生命并 +32 护盾，敌方全体施加 2 回合破甲与虚弱并造成全体穿甲星光暴击。',
     },
-    stageBubbles: ['唔唔～按自己的步调慢慢推进就好了哦♪', '金色蝴蝶好像飞到大家身边了呢～', '这一步棋，已经提前算好咯♪'],
+    stageBubbles: ['嗯——按自己的步调慢慢推进就好了哦♪', '金色蝴蝶好像飞到大家身边了呢～', '这一步棋，已经提前算好咯♪'],
   },
 ];
 

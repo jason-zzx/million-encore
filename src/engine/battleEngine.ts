@@ -732,10 +732,16 @@ function checkBossPhaseTransitions(state: BattleState): BattleState {
         ...next,
         enemies: next.enemies.map((item, idx) => (idx === i ? updated : item)),
       };
+      const phaseBubble =
+        e.configId === 'boss_chupacabra'
+          ? '卓柏卡布拉ァッ！！（别小看本王的真正实力！）'
+          : e.configId === 'boss_demon_queen'
+            ? 'うふふ♪ 接下来可不能再大意了哦？'
+            : '吼嗷——！！别小看巨兽的真正实力！';
       next = pushEvent(next, {
         kind: 'bubble',
         sourceEnemyUid: e.uid,
-        text: '别小看本王的真正实力！',
+        text: phaseBubble,
         color: '#fb923c',
       });
       next = pushLog(
