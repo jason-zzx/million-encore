@@ -2780,12 +2780,12 @@ export function useTacticalCard(
   return next;
 }
 
-export function useUnitUltimate(state: BattleState, unitId: UnitId | 'fallback'): BattleState {
+export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState {
   if (state.status !== 'ongoing' || state.encoreGauge < 100) return state;
   const relicMult = state.relicIds.includes('platinum_mic') ? 1.35 : 1.0;
-  const isFullUnit = unitId === 'fallback' || state.activeUnitIds.includes(unitId);
-  const isPartialUnit = unitId !== 'fallback' && !isFullUnit && state.partialUnitIds.includes(unitId);
-  if (unitId !== 'fallback' && !isFullUnit && !isPartialUnit) return state;
+  const isFullUnit = state.activeUnitIds.includes(unitId);
+  const isPartialUnit = !isFullUnit && state.partialUnitIds.includes(unitId);
+  if (!isFullUnit && !isPartialUnit) return state;
 
   let next: BattleState = {
     ...state,
@@ -2796,10 +2796,7 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId | 'fallback')
   const leader = next.active.find((i) => !i.ko) ?? next.active[0];
   if (!leader) return state;
 
-  const baseName =
-    unitId === 'fallback'
-      ? '765 全体齐唱合击'
-      : UNIT_SYNERGIES.find((u) => u.id === unitId)?.name ?? unitId;
+  const baseName = UNIT_SYNERGIES.find((u) => u.id === unitId)?.name ?? unitId;
   const unitName = isPartialUnit ? `${baseName} (初级)` : baseName;
   next = pushLog(next, 'player', `⚡ 发动组合必杀「${unitName}」！`, '#ffe15a');
 
@@ -2978,9 +2975,6 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId | 'fallback')
   } else if (unitId === 'taurus') {
     dealAoe(2.15);
     next = healParty(next, 0.22 * relicMult, true, leader.id, 1);
-  } else {
-    dealAoe(1.9);
-    next = healParty(next, 0.15, true, leader.id, 1);
   }
 
   if (next.relicIds.includes('tintme_picture_book')) {
@@ -2994,7 +2988,7 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId | 'fallback')
   return pushEvent(next, {
     kind: 'cutin',
     vfx: 'resonance',
-    unitId: unitId === 'fallback' ? undefined : unitId,
+    unitId,
     text: unitName,
     color: '#ffe15a',
   });

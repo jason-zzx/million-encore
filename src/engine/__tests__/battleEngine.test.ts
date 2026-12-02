@@ -186,7 +186,7 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(singleBattle.bench[0].ko).toBe(true);
   });
 
-  it('executes tactical cards, Unit & fallback Cut-in Ultimates, and tracks RunStats', () => {
+  it('executes tactical cards, Unit Cut-in Ultimates, and tracks RunStats', () => {
     const run = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['kaori']);
     let battle = createBattleState(run, ['boss_chupacabra']);
     battle = { ...battle, resonanceTrack: ['vocal', 'dance'] };
@@ -201,10 +201,10 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(battle.ultimatesThisBattle).toBe(1);
     expect(battle.events.some((e) => e.kind === 'cutin' && e.unitId === 'strawberry_pop_moon')).toBe(true);
 
-    // Fallback 765 Cut-in also emits cutin event
-    battle = { ...battle, encoreGauge: 100 };
-    battle = useUnitUltimate(battle, 'fallback');
-    expect(battle.events.some((e) => e.kind === 'cutin' && e.text.includes('765'))).toBe(true);
+    // Unactivated unit ultimate is ignored and does not spend Encore
+    const ignoredUlt = useUnitUltimate({ ...battle, encoreGauge: 100 }, 'tristar_vision');
+    expect(ignoredUlt.encoreGauge).toBe(100);
+    expect(ignoredUlt.ultimatesThisBattle).toBe(1);
 
     battle = {
       ...battle,
@@ -213,7 +213,7 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     const updatedRun = applyPostBattleToRoster(run, battle);
     expect(updatedRun.roster.kaori.hp).toBeGreaterThan(0);
     expect(updatedRun.stats.battlesWon).toBe(1);
-    expect(updatedRun.stats.ultimatesUsed).toBe(2);
+    expect(updatedRun.stats.ultimatesUsed).toBe(1);
     expect(resolveResonanceIfFull(battle).resonanceTrack).toEqual([]);
   });
 

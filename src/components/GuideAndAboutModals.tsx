@@ -314,7 +314,7 @@ export function GameplayGuideModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <p>
                   出招与共鸣会积攒 Encore 槽；充能达 <strong>100%</strong> 时，若队伍凑齐特定官方偶像组合，即可发动专属{' '}
-                  <strong>Cut-in 组合必杀技</strong>（5 人大组凑齐 3 人即可激活初级羁绊与初级必杀；未凑齐组合也可释放全队齐唱必杀）。
+                  <strong>Cut-in 组合必杀技</strong>（5 人大组凑齐 3 人即可激活初级羁绊与初级必杀）。
                 </p>
               </div>
               <div className="guide-item-card">

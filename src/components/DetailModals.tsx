@@ -557,55 +557,42 @@ export function UnitSynergyModal({
   unit,
   ownedIds,
   reserveIds,
-  activeIdols,
   canCastUltimate,
   onCastUltimate,
   onClose,
 }: {
-  unit: UnitSynergyConfig | 'fallback';
+  unit: UnitSynergyConfig;
   ownedIds: Set<IdolId>;
   reserveIds?: Set<IdolId>;
-  activeIdols?: BattleIdolState[];
   canCastUltimate: boolean;
   onCastUltimate?: () => void;
   onClose: () => void;
 }) {
-  const isFallback = unit === 'fallback';
-  const accentColor = isFallback ? '#ffe15a' : unit.accentColor;
-  const members = isFallback
-    ? (activeIdols ?? []).map((a) => ({
-        id: a.id,
-        active: !a.ko,
-        dim: a.ko,
-        dashed: false,
-        badge: a.ko ? '倒下' : '参演',
-      }))
-    : unit.members.map((m) => {
-        const has = ownedIds.has(m);
-        const inReserve = !has && Boolean(reserveIds?.has(m));
-        return {
-          id: m,
-          active: has,
-          dim: !has && !inReserve,
-          dashed: inReserve,
-          badge: has ? '上阵' : inReserve ? '休息席' : '未招募',
-        };
-      });
-  const matchedCount = isFallback ? 0 : members.filter((m) => m.active).length;
-  const recruitedCount = isFallback ? 0 : members.filter((m) => !m.dim).length;
-  const allMatched = !isFallback && matchedCount === unit.members.length;
+  const accentColor = unit.accentColor;
+  const members = unit.members.map((m) => {
+    const has = ownedIds.has(m);
+    const inReserve = !has && Boolean(reserveIds?.has(m));
+    return {
+      id: m,
+      active: has,
+      dim: !has && !inReserve,
+      dashed: inReserve,
+      badge: has ? '上阵' : inReserve ? '休息席' : '未招募',
+    };
+  });
+  const matchedCount = members.filter((m) => m.active).length;
+  const recruitedCount = members.filter((m) => !m.dim).length;
+  const allMatched = matchedCount === unit.members.length;
   const partialMatched =
-    !isFallback && !allMatched && unit.partialCount !== undefined && matchedCount >= unit.partialCount;
-  const canActivate = isFallback ? members.some((m) => m.active) : allMatched || partialMatched;
+    !allMatched && unit.partialCount !== undefined && matchedCount >= unit.partialCount;
+  const canActivate = allMatched || partialMatched;
   const castLabel = !canActivate
     ? '未在出战/后援凑齐成员'
     : !canCastUltimate
       ? 'Encore 尚未达到 100%'
-      : isFallback
-        ? '发动 765 齐唱合击'
-        : partialMatched
-          ? '发动初级组合必杀'
-          : '发动组合必杀';
+      : partialMatched
+        ? '发动初级组合必杀'
+        : '发动组合必杀';
 
   return (
     <div className="modal-backdrop" onClick={onClose}>
@@ -613,8 +600,8 @@ export function UnitSynergyModal({
         <div className="section-heading">
           <div className="heading-title">
             <GameIcon name="sparkles" size={16} style={{ color: accentColor }} />
-            <span>{isFallback ? '765 全体齐唱合击' : unit.name}</span>
-            {partialMatched && !isFallback && (
+            <span>{unit.name}</span>
+            {partialMatched && (
               <span className="pixel-tag tag-partial">
                 初级 {matchedCount}/{unit.members.length}
               </span>
@@ -627,7 +614,7 @@ export function UnitSynergyModal({
           </div>
         </div>
         <div className="scroll-inner" style={{ gap: 9 }}>
-          {!isFallback && (ownedIds.size > 0 || (reserveIds?.size ?? 0) > 0) && (
+          {(ownedIds.size > 0 || (reserveIds?.size ?? 0) > 0) && (
             <div className="surface-callout" style={{ padding: '6px 10px', fontSize: 11.5 }}>
               已招募 {recruitedCount}/{unit.members.length} · 上阵(出战+后援) {matchedCount}/
               {unit.members.length}（仅上阵成员生效）
@@ -654,7 +641,7 @@ export function UnitSynergyModal({
                     style={{
                       width: 48,
                       height: 48,
-                      borderColor: isFallback ? CAMP_HEX[cfg.camp] : accentColor,
+                      borderColor: accentColor,
                       borderStyle: m.dashed ? 'dashed' : 'solid',
                     }}
                   />
@@ -669,7 +656,7 @@ export function UnitSynergyModal({
               );
             })}
           </div>
-          {!isFallback && unit.partialCount && unit.partialEffectSummary && (
+          {unit.partialCount && unit.partialEffectSummary && (
             <div
               className="detail-skill-card"
               style={{
@@ -681,25 +668,19 @@ export function UnitSynergyModal({
               <div><KeywordText text={unit.partialEffectSummary} /></div>
             </div>
           )}
-          {!isFallback && (
-            <div
-              className="detail-skill-card"
-              style={{
-                borderColor: allMatched ? unit.accentColor : undefined,
-                background: allMatched ? 'var(--bg-highlight)' : undefined,
-              }}
-            >
-              <strong>{unit.partialCount ? `${unit.members.length} 人完全体常驻` : '常驻效果'}</strong>
-              <div><KeywordText text={unit.effectSummary} /></div>
-            </div>
-          )}
+          <div
+            className="detail-skill-card"
+            style={{
+              borderColor: allMatched ? unit.accentColor : undefined,
+              background: allMatched ? 'var(--bg-highlight)' : undefined,
+            }}
+          >
+            <strong>{unit.partialCount ? `${unit.members.length} 人完全体常驻` : '常驻效果'}</strong>
+            <div><KeywordText text={unit.effectSummary} /></div>
+          </div>
           <div className="detail-skill-card">
-            <strong>{isFallback ? 'Encore 100% 全体兜底必杀' : 'Encore 100% 组合必杀'}</strong>
-            {isFallback ? (
-              <div>
-                <KeywordText text="全员齐唱合击：对敌方全体造成 1.9 倍主唱攻击的必定暴击伤害，并为全队回复 15% 最大生命。" />
-              </div>
-            ) : unit.partialCount && unit.partialUltimateSummary ? (
+            <strong>Encore 100% 组合必杀</strong>
+            {unit.partialCount && unit.partialUltimateSummary ? (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 4, marginTop: 4 }}>
                 <div style={{ fontWeight: partialMatched ? 700 : 400, color: partialMatched ? 'var(--accent-gold-ink)' : 'var(--ink-main)' }}>
                   ◐ {unit.partialCount}人初级：<KeywordText text={unit.partialUltimateSummary} />

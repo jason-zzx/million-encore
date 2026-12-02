@@ -213,7 +213,7 @@ export function App() {
   const [inspectCardId, setInspectCardId] = useState<string | null>(null);
   const [inspectSkill, setInspectSkill] = useState<{ idolId: IdolId; skill: RpgSkillConfig } | null>(null);
   const [inspectEnemyId, setInspectEnemyId] = useState<EnemyId | null>(null);
-  const [inspectUnit, setInspectUnit] = useState<UnitSynergyConfig | 'fallback' | null>(null);
+  const [inspectUnit, setInspectUnit] = useState<UnitSynergyConfig | null>(null);
   const [inspectCamp, setInspectCamp] = useState<Camp | 'all' | null>(null);
   const longPress = useLongPress();
 
@@ -1156,25 +1156,18 @@ export function App() {
   };
 
   // Strictly sequential Cut-in choreography: Enter -> Hold -> Exit -> Clear -> Apply Damage & Numbers -> Wait Victory
-  const triggerChoreographedUltimate = (unitId: UnitId | 'fallback') => {
+  const triggerChoreographedUltimate = (unitId: UnitId) => {
     if (!battle || battlePhase !== 'player' || battle.encoreGauge < 100) return;
 
-    const unit = unitId === 'fallback' ? null : UNIT_SYNERGIES.find((u) => u.id === unitId) ?? null;
-    const banner: ActiveCutInBanner = unit
-      ? {
-          title: `★ ${unit.name}`,
-          line: unit.cutInLine,
-          accentColor: unit.accentColor,
-          members: unit.members,
-          phase: 'entering',
-        }
-      : {
-          title: '★ 765 全体齐唱合击',
-          line: '大家的歌声化作最闪耀的光芒，一口气突破吧！',
-          accentColor: '#ffe15a',
-          members: battle.active.filter((a) => !a.ko).map((a) => a.id),
-          phase: 'entering',
-        };
+    const unit = UNIT_SYNERGIES.find((u) => u.id === unitId);
+    if (!unit) return;
+    const banner: ActiveCutInBanner = {
+      title: `★ ${unit.name}`,
+      line: unit.cutInLine,
+      accentColor: unit.accentColor,
+      members: unit.members,
+      phase: 'entering',
+    };
 
     clearScheduledTimers();
     setReorderMode(false);
@@ -2550,15 +2543,9 @@ export function App() {
                   ))}
                 </>
               ) : (
-                <button
-                  type="button"
-                  className={`pixel-btn ult-chip-btn ${
-                    battle.encoreGauge >= 100 && battlePhase === 'player' ? 'ult-ready' : ''
-                  }`}
-                  onClick={() => setInspectUnit('fallback')}
-                >
-                  ★ 765 齐唱合击
-                </button>
+                <span style={{ fontSize: 11, color: 'var(--ink-muted)', whiteSpace: 'nowrap' }}>
+                  暂未凑齐组合羁绊
+                </span>
               )}
               {battle.difficulty === 'million_mix' && battleIdol && (
                 <button
@@ -4387,13 +4374,12 @@ export function App() {
           unit={inspectUnit}
           ownedIds={sharedOwnedIds ?? new Set()}
           reserveIds={sharedReserveIds}
-          activeIdols={screen === 'battle' && battle ? battle.active : undefined}
           canCastUltimate={Boolean(
             screen === 'battle' && battle && battlePhase === 'player' && battle.encoreGauge >= 100,
           )}
           onCastUltimate={
             screen === 'battle' && battle
-              ? () => triggerChoreographedUltimate(inspectUnit === 'fallback' ? 'fallback' : inspectUnit.id)
+              ? () => triggerChoreographedUltimate(inspectUnit.id)
               : undefined
           }
           onClose={() => setInspectUnit(null)}
