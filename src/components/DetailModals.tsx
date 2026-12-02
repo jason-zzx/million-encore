@@ -760,10 +760,12 @@ export function ResonanceGuideModal({ onClose }: { onClose: () => void }) {
 export function CampSynergyModal({
   campCounts,
   focusCamp,
+  countLabel = '上阵',
   onClose,
 }: {
   campCounts?: Record<Camp, number>;
   focusCamp?: Camp;
+  countLabel?: string;
   onClose: () => void;
 }) {
   return (
@@ -800,7 +802,7 @@ export function CampSynergyModal({
                   <strong style={{ color: cs.color }}>{cs.label} 阵营</strong>
                   {count !== undefined && (
                     <span className="pixel-tag" style={{ borderColor: cs.color }}>
-                      上阵 {count} 人
+                      {countLabel} {count} 人
                     </span>
                   )}
                 </div>

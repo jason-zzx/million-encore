@@ -1430,6 +1430,13 @@ export function App() {
     () => (run ? computePartySynergies(run.activeOrder, run.benchOrder) : null),
     [run],
   );
+  const stripInspectors = {
+    onInspectIdol: (id: IdolId, stars: 1 | 2 | 3) => setInspectIdol({ id, stars }),
+    onInspectRelic: (rid: string) => setInspectRelicId(rid),
+    onInspectCard: (cid: string) => setInspectCardId(cid),
+    onInspectCamp: (camp: Camp) => setInspectCamp(camp),
+    onInspectUnit: (unit: UnitSynergyConfig) => setInspectUnit(unit),
+  };
   const visualBattleIdols = useMemo(
     () => (battle ? [...battle.active].reverse() : []),
     [battle],
@@ -2058,10 +2065,7 @@ export function App() {
                           type="button"
                           className={`party-mini-chip ${isBench ? 'bench-chip' : isReserve ? 'reserve-chip' : ''}`}
                           style={{ borderColor: campColor, borderLeft: `3.5px solid ${campColor}` }}
-                          onClick={() => {
-                            setMapOverviewOpen(false);
-                            setInspectIdol({ id, stars: entry.stars });
-                          }}
+                          onClick={() => setInspectIdol({ id, stars: entry.stars })}
                         >
                           <SpriteImg
                             sprite={getIdolAssets(id).portrait}
@@ -2100,10 +2104,7 @@ export function App() {
                             cursor: 'pointer',
                             background: cnt >= 2 ? 'rgba(255, 225, 90, 0.14)' : undefined,
                           }}
-                          onClick={() => {
-                            setMapOverviewOpen(false);
-                            setInspectCamp(cs.camp);
-                          }}
+                          onClick={() => setInspectCamp(cs.camp)}
                         >
                           {cnt >= 4 ? '★ ' : cnt >= 2 ? '◐ ' : ''}
                           {cs.label} {cnt}人 ⓘ
@@ -2120,10 +2121,7 @@ export function App() {
                               key={uid}
                               type="button"
                               className="pixel-tag tag-active"
-                              onClick={() => {
-                                setMapOverviewOpen(false);
-                                setInspectUnit(unit);
-                              }}
+                              onClick={() => setInspectUnit(unit)}
                             >
                               ★ {unit.name} ⓘ
                             </button>
@@ -2137,10 +2135,7 @@ export function App() {
                               key={uid}
                               type="button"
                               className="pixel-tag tag-partial"
-                              onClick={() => {
-                                setMapOverviewOpen(false);
-                                setInspectUnit(unit);
-                              }}
+                              onClick={() => setInspectUnit(unit)}
                             >
                               ◐ {unit.name} ⓘ
                             </button>
@@ -2159,10 +2154,7 @@ export function App() {
                           type="button"
                           className="pixel-btn"
                           style={{ fontSize: 11, display: 'inline-flex', alignItems: 'center', gap: 5 }}
-                          onClick={() => {
-                            setMapOverviewOpen(false);
-                            setInspectRelicId(rid);
-                          }}
+                          onClick={() => setInspectRelicId(rid)}
                         >
                           <SpriteImg sprite={getRelicAsset(rid)} alt={rel.name} className="item-icon-frame" style={{ width: 20, height: 20 }} />
                           {rel.name}
@@ -2963,12 +2955,7 @@ export function App() {
       {screen === 'loot' && run && activeLoot && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
-            <RunStatusStrip
-              run={run}
-              onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
-              onInspectRelic={(rid) => setInspectRelicId(rid)}
-              onInspectCard={(cid) => setInspectCardId(cid)}
-            />
+            <RunStatusStrip run={run} {...stripInspectors} />
             <div className="section-heading">
               <div className="heading-title">
                 <span>
@@ -3157,12 +3144,7 @@ export function App() {
       {screen === 'recruit' && run && activeRecruit && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
-            <RunStatusStrip
-              run={run}
-              onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
-              onInspectRelic={(rid) => setInspectRelicId(rid)}
-              onInspectCard={(cid) => setInspectCardId(cid)}
-            />
+            <RunStatusStrip run={run} {...stripInspectors} />
             <div className="section-heading">
               <div className="heading-title">
                 <span>{activeRecruit.title}</span>
@@ -3258,12 +3240,7 @@ export function App() {
       {screen === 'campfire' && run && activeEncounter?.kind === 'campfire' && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
-            <RunStatusStrip
-              run={run}
-              onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
-              onInspectRelic={(rid) => setInspectRelicId(rid)}
-              onInspectCard={(cid) => setInspectCardId(cid)}
-            />
+            <RunStatusStrip run={run} {...stripInspectors} />
             <div className="section-heading">
               <div className="heading-title">
                 <GameIcon name="tea" size={16} />
@@ -3363,12 +3340,7 @@ export function App() {
       {screen === 'shop' && run && activeShop && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
-            <RunStatusStrip
-              run={run}
-              onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
-              onInspectRelic={(rid) => setInspectRelicId(rid)}
-              onInspectCard={(cid) => setInspectCardId(cid)}
-            />
+            <RunStatusStrip run={run} {...stripInspectors} />
             <div className="section-heading">
               <div className="heading-title">
                 <GameIcon name="bag" size={16} />
@@ -3628,12 +3600,7 @@ export function App() {
       {screen === 'event' && run && activeEventState && currentEvent && (
         <main className="encounter-screen">
           <div className="encounter-card pixel-box">
-            <RunStatusStrip
-              run={run}
-              onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
-              onInspectRelic={(rid) => setInspectRelicId(rid)}
-              onInspectCard={(cid) => setInspectCardId(cid)}
-            />
+            <RunStatusStrip run={run} {...stripInspectors} />
             <div className="section-heading">
               <div className="heading-title">
                 <GameIcon name="dice" size={16} />
@@ -4516,8 +4483,13 @@ export function App() {
           campCounts={
             screen === 'battle' && battle
               ? battle.campCounts
-              : mapSynergies?.campCounts
+              : screen === 'map'
+                ? mapSynergies?.campCounts
+                : run
+                  ? computePartySynergies(Object.keys(run.roster) as IdolId[], []).campCounts
+                  : undefined
           }
+          countLabel={screen !== 'battle' && screen !== 'map' ? '持有' : undefined}
           focusCamp={inspectCamp === 'all' ? undefined : inspectCamp}
           onClose={() => setInspectCamp(null)}
         />
