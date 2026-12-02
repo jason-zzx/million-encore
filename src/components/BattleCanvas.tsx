@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, type MouseEvent, type PointerEvent 
 import { getEnemyAsset, getIdolAssets, getIdolStageSprite } from '../data/assetManifest';
 import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
+import { audioEngine } from '../engine/audioEngine';
 import type { BattleEvent, BattleState, EnemyId, IdolId, SpeedMode, VfxKind } from '../types/game';
 import { drawSprite, preloadSprites } from '../utils/atlasRuntime';
 import { getCanvasHpTextColor, getHpBarColor } from '../utils/hpColor';
@@ -49,6 +50,7 @@ interface VfxEffect {
   color: string;
   life: number;
   maxLife: number;
+  crit?: boolean;
 }
 
 interface OverheadBubble {
@@ -248,6 +250,7 @@ export function BattleCanvas({
 
       // KO collapse animation for defeated idol
       if (ev.kind === 'ko' && ev.targetIdolId) {
+        audioEngine.playCombatSfx('ko');
         const koBox = targetIdolBox ?? idolBoundsRef.current[0];
         if (koBox) {
           koAnimRef.current.set(ev.targetIdolId, {
@@ -289,6 +292,7 @@ export function BattleCanvas({
 
       // Bench swap-in / reposition entrance dash
       if (ev.kind === 'swap' && ev.targetIdolId) {
+        audioEngine.playCombatSfx('swap');
         const hasPendingKo = koAnimRef.current.size > 0;
         swapEntranceRef.current.set(ev.targetIdolId, {
           delay: hasPendingKo ? 16 : 0,
@@ -319,6 +323,7 @@ export function BattleCanvas({
         ev.resonanceType &&
         (ev.kind === 'resonance' || ev.kind === 'interrupt' || ev.resonanceType === 'jam')
       ) {
+        audioEngine.playResonanceSfx(ev.resonanceType, ev.kind === 'interrupt');
         const subMap: Record<NonNullable<BattleEvent['resonanceType']>, string> = {
           vo3: '全体敌人穿透伤害 & 2回合破甲！',
           da3: '回复 +2 AP & 赋予前卫灵巧闪避！',
@@ -367,6 +372,15 @@ export function BattleCanvas({
 
       // Enemy attacks & actions
       if (ev.sourceEnemyUid) {
+        if (ev.kind === 'status' && ev.text.includes('灵巧闪避')) {
+          audioEngine.playCombatSfx('evade');
+        } else if (ev.kind === 'damage' && ev.targetIdolId) {
+          audioEngine.playCombatSfx(ev.text === '护盾格挡' ? 'shield_block' : 'enemy_hit');
+        } else if (ev.kind === 'shield') {
+          audioEngine.playCombatSfx('shield_gain');
+        } else if (ev.kind === 'status' && ev.vfx === 'buff') {
+          audioEngine.playCombatSfx('buff');
+        }
         if (ev.vfx === 'enemy_attack' || ev.vfx === 'enemy_aoe') {
           enemyLungeRef.current.set(ev.sourceEnemyUid, 1.0);
           shakeRef.current = Math.max(
@@ -398,14 +412,22 @@ export function BattleCanvas({
 
       // Idol offensive attack against enemy -> ONLY offensive attacks lunge forward
       if (ev.targetEnemyUid && targetEnemyBox) {
+        const numericAmt = parseInt(ev.text.replace(/\D/g, ''), 10) || 0;
+        const isBig = ev.text.includes('暴击') || numericAmt >= 80;
+        const vfxKind = ev.vfx ?? 'slash';
+        audioEngine.playCombatSfx(
+          vfxKind === 'beam' ? 'beam' : vfxKind === 'aoe' ? 'aoe' : 'slash',
+          { crit: isBig },
+        );
+
         if (ev.kind === 'damage' && ev.actorId) {
           attackLungeRef.current.set(ev.actorId, 1.0);
         }
         enemyHitRef.current.set(ev.targetEnemyUid, 1.0);
-        shakeRef.current = Math.max(shakeRef.current, 0.55);
+        shakeRef.current = Math.max(shakeRef.current, isBig ? 0.78 : 0.55);
 
         vfxRef.current.push({
-          kind: ev.vfx ?? 'slash',
+          kind: vfxKind,
           x1: actorBox?.cx ?? width * 0.32,
           y1: actorBox?.cy ?? height * 0.5,
           x2: targetEnemyBox.cx,
@@ -413,10 +435,9 @@ export function BattleCanvas({
           color: ev.color,
           life: 36,
           maxLife: 36,
+          crit: isBig,
         });
 
-        const numericAmt = parseInt(ev.text.replace(/\D/g, ''), 10) || 0;
-        const isBig = ev.text.includes('暴击') || numericAmt >= 80;
         floatingRef.current.push({
           x: targetEnemyBox.cx + (Math.random() * 18 - 9),
           y: targetEnemyBox.y + 8,
@@ -446,6 +467,9 @@ export function BattleCanvas({
 
       // Heal / Shield / Buff aura on idol(s) -> NEVER triggers forward attack lunge!
       if (ev.vfx === 'heal' || ev.vfx === 'shield' || ev.vfx === 'buff') {
+        audioEngine.playCombatSfx(
+          ev.vfx === 'heal' ? 'heal' : ev.vfx === 'shield' ? 'shield_gain' : 'buff',
+        );
         const targets = targetIdolBox
           ? [targetIdolBox]
           : ev.sourceEnemyUid
@@ -1266,6 +1290,13 @@ export function BattleCanvas({
           ctx.fillStyle = v.color;
           ctx.fillRect(0, Math.round(v.y1 - bandH / 2), width, bandH);
         }
+        if (v.crit) {
+          ctx.strokeStyle = '#ffe15a';
+          ctx.lineWidth = 2.5;
+          ctx.beginPath();
+          ctx.arc(v.x2, v.y2, 12 + p * 34, 0, Math.PI * 2);
+          ctx.stroke();
+        }
         ctx.restore();
         aliveVfx.push(v);
       }
@@ -1414,6 +1445,7 @@ export function BattleCanvas({
   const handleClick = (e: MouseEvent<HTMLCanvasElement>) => {
     const hit = hitTestStage(e.clientX, e.clientY);
     if (!hit) return;
+    audioEngine.playUiClick('select');
     if (hit.kind === 'enemy') {
       onSelectEnemy(hit.uid);
       return;

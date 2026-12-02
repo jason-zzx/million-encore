@@ -677,6 +677,25 @@ button.pixel-tag {
   color: #fde68a;
 }
 
+.title-audio-btn {
+  position: absolute;
+  top: calc(12px + var(--screen-inset-top));
+  right: calc(16px + var(--screen-inset-right));
+  z-index: 3;
+  background: rgba(14, 10, 32, 0.82);
+  border-color: rgba(255, 225, 130, 0.52);
+  color: #fde68a;
+  box-shadow: 0 2px 8px rgba(6, 4, 18, 0.45);
+}
+
+.audio-mode-btn {
+  min-width: 54px;
+}
+
+.audio-mode-btn.is-muted {
+  opacity: 0.72;
+}
+
 /* ================= STAGE SETUP SCREEN ================= */
 .setup-screen {
   flex: 1;
@@ -2236,6 +2255,22 @@ button.pixel-tag {
   color: #ffd6dc;
 }
 
+.note-slot.is-filled {
+  animation: noteSlotPop 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes noteSlotPop {
+  0% {
+    transform: scale(0.74);
+  }
+  55% {
+    transform: scale(1.16);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
 .encore-meter-box {
   display: flex;
   align-items: center;
@@ -2264,6 +2299,27 @@ button.pixel-tag {
   border-radius: 99px;
   background: linear-gradient(90deg, #ff4d94, #ffe15a);
   transition: width 0.2s ease;
+}
+
+.encore-bar-fill.is-ready-50 {
+  box-shadow: 0 0 8px rgba(255, 184, 77, 0.65);
+  animation: encoreReadyPulse 1.6s ease-in-out infinite;
+}
+
+.encore-bar-fill.is-ready-100 {
+  background: linear-gradient(90deg, #ff4d94, #ffe15a, #fff6b3);
+  box-shadow: 0 0 10px rgba(255, 225, 90, 0.85);
+  animation: encoreReadyPulse 1.1s ease-in-out infinite;
+}
+
+@keyframes encoreReadyPulse {
+  0%,
+  100% {
+    filter: brightness(1);
+  }
+  50% {
+    filter: brightness(1.28);
+  }
 }
 
 .battle-main-grid {
@@ -4196,7 +4252,10 @@ button.pixel-tag {
   .sudden-modal-panel,
   .sudden-cutin-banner::after,
   .starup-toast,
-  .starup-star.is-new {
+  .starup-star.is-new,
+  .note-slot.is-filled,
+  .encore-bar-fill.is-ready-50,
+  .encore-bar-fill.is-ready-100 {
     animation: none !important;
   }
 }

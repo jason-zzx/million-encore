@@ -4,6 +4,7 @@ export type Camp = 'princess' | 'fairy' | 'angel';
 export type Specialty = 'vocal' | 'dance' | 'visual';
 export type Difficulty = 'normal' | 'million_mix';
 export type SpeedMode = 1 | 2 | 3;
+export type AudioMode = 'all' | 'sfx' | 'mute';
 
 export type IdolId =
   | 'mirai'

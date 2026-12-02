@@ -6,6 +6,7 @@ import { RELIC_MAP } from '../data/relics';
 import { MAX_POCKET_CARDS } from '../engine/battleEngine';
 import type { Camp, IdolId, RunState, Specialty } from '../types/game';
 import { getHpTextClass } from '../utils/hpColor';
+import { AudioModeButton } from './AudioModeButton';
 import { KeywordText } from './KeywordText';
 import { SpriteImg } from './SpriteImg';
 
@@ -105,6 +106,7 @@ export function RunStatusStrip({
             >
               锦囊 ({run.pocketCards.length}/{MAX_POCKET_CARDS})
             </button>
+            <AudioModeButton compact />
           </div>
         </div>
       </div>
@@ -125,6 +127,7 @@ export function RunStatusStrip({
           >
             队伍/行囊
           </button>
+          <AudioModeButton compact />
         </div>
       </div>
 

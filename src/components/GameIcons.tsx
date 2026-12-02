@@ -24,7 +24,10 @@ export type GameIconName =
   | 'star'
   | 'arrow-left'
   | 'download'
-  | 'external';
+  | 'external'
+  | 'volume-all'
+  | 'volume-sfx'
+  | 'volume-mute';
 
 interface GameIconProps {
   name: GameIconName;
@@ -210,6 +213,24 @@ export function GameIcon({ name, size = 15, className, style }: GameIconProps) {
           <path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6" />
           <polyline points="15 3 21 3 21 9" />
           <line x1="10" y1="14" x2="21" y2="3" />
+        </>
+      )}
+      {(name === 'volume-all' || name === 'volume-sfx' || name === 'volume-mute') && (
+        <>
+          <polygon points="11 5 6 9 2 9 2 15 6 15 11 19 11 5" fill="currentColor" stroke="none" />
+          {name === 'volume-all' && (
+            <>
+              <path d="M15.5 8.5a5 5 0 0 1 0 7" />
+              <path d="M18.5 5.5a9 9 0 0 1 0 13" />
+            </>
+          )}
+          {name === 'volume-sfx' && <path d="M15.5 8.5a5 5 0 0 1 0 7" />}
+          {name === 'volume-mute' && (
+            <>
+              <line x1="16" y1="9" x2="22" y2="15" />
+              <line x1="22" y1="9" x2="16" y2="15" />
+            </>
+          )}
         </>
       )}
     </svg>

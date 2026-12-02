@@ -1,8 +1,9 @@
 import { SUDDEN_BONUSES, THEATER_EVENTS } from '../data/events';
-import type { BattleState, IdolId, MetaSaveData, RunState } from '../types/game';
+import type { AudioMode, BattleState, IdolId, MetaSaveData, RunState } from '../types/game';
 
 const RUN_STORAGE_KEY = 'million_encore_active_run_v1';
 const META_STORAGE_KEY = 'million_encore_meta_v1';
+const AUDIO_MODE_STORAGE_KEY = 'million_encore_audio_mode_v1';
 
 export const DEFAULT_META: MetaSaveData = {
   millionMixUnlocked: false,
@@ -142,6 +143,25 @@ export function saveMetaSave(meta: MetaSaveData): void {
   if (!hasStorage()) return;
   try {
     window.localStorage.setItem(META_STORAGE_KEY, JSON.stringify(meta));
+  } catch {
+    // Ignore
+  }
+}
+
+export function loadAudioMode(): AudioMode {
+  if (!hasStorage()) return 'mute';
+  try {
+    const raw = window.localStorage.getItem(AUDIO_MODE_STORAGE_KEY);
+    return raw === 'all' || raw === 'sfx' || raw === 'mute' ? raw : 'mute';
+  } catch {
+    return 'mute';
+  }
+}
+
+export function saveAudioMode(mode: AudioMode): void {
+  if (!hasStorage()) return;
+  try {
+    window.localStorage.setItem(AUDIO_MODE_STORAGE_KEY, mode);
   } catch {
     // Ignore
   }

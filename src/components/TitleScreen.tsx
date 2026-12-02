@@ -5,6 +5,7 @@ import {
   getTrainingAsset,
 } from '../data/assetManifest';
 import type { RunState } from '../types/game';
+import { AudioModeButton } from './AudioModeButton';
 import { GameIcon } from './GameIcons';
 import { SpriteImg } from './SpriteImg';
 
@@ -221,6 +222,7 @@ export function TitleScreen({
         aria-hidden="true"
       />
       <div className="title-splash-vignette" aria-hidden="true" />
+      <AudioModeButton compact className="title-audio-btn" />
 
       <div className="title-splash-content">
         <header className="title-hero-area">

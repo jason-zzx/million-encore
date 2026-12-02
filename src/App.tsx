@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AdventureMap } from './components/AdventureMap';
+import { AudioModeButton } from './components/AudioModeButton';
 import { BattleCanvas } from './components/BattleCanvas';
 import {
   BattleInfoModal,
@@ -45,6 +46,7 @@ import { RELIC_MAP, RELICS } from './data/relics';
 import { STARTER_PACKS } from './data/starters';
 import { buildStoryScene, getRescueDialogue, type StoryScene, type StorySceneKey } from './data/story';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from './data/synergies';
+import { audioEngine, type BgmTrackKey, type UiClickKind } from './engine/audioEngine';
 import {
   applyPostBattleToRoster,
   applyRelicAcquisitionToRun,
@@ -252,10 +254,77 @@ export function App() {
   const timersRef = useRef<number[]>([]);
   const uiTimersRef = useRef<number[]>([]);
   const shownActBannersRef = useRef<Set<string>>(new Set());
+  const prevEncoreRef = useRef<{ battleId: string; gauge: number }>({ battleId: '', gauge: 0 });
   const battleRef = useRef<BattleState | null>(null);
   const runRef = useRef<RunState | null>(null);
   battleRef.current = battle;
   runRef.current = run;
+
+  useEffect(() => {
+    audioEngine.bindLifecycle();
+    const onDocClick = (e: MouseEvent) => {
+      if (!(e.target instanceof Element) || e.target.closest('canvas')) return;
+      const btn = e.target.closest('button, [role="button"], .story-line-card');
+      if (!btn || btn.hasAttribute('data-audio-toggle') || btn.classList.contains('skill-cast-btn')) {
+        return;
+      }
+      const label = btn.textContent?.trim();
+      const kind: UiClickKind = btn.matches('[aria-disabled="true"], .is-disabled')
+        ? 'disabled'
+        : btn.classList.contains('map-node-btn')
+          ? 'node'
+          : btn.classList.contains('idol-tab-btn')
+            ? 'select'
+            : btn.classList.contains('pixel-btn-primary')
+              ? 'confirm'
+              : label === '关闭' || label === '取消' || label === '首页' || label === '主菜单'
+                ? 'cancel'
+                : 'tap';
+      audioEngine.playUiClick(kind);
+    };
+    document.addEventListener('click', onDocClick);
+    return () => document.removeEventListener('click', onDocClick);
+  }, []);
+
+  useEffect(() => {
+    let track: BgmTrackKey | null = null;
+    if (screen === 'battle' && battle) {
+      if (battle.status !== 'defeat') {
+        track = battle.isBoss
+          ? battle.enemies.some((e) => e.hp > 0 && e.phase >= 2)
+            ? 'battle_boss_enraged'
+            : 'battle_boss'
+          : 'battle_normal';
+      }
+    } else if (activeStory) {
+      track = 'event';
+    } else if (screen === 'title' || screen === 'setup' || screen === 'run_victory') {
+      track = 'title';
+    } else if (screen === 'map' || screen === 'loot' || screen === 'recruit') {
+      track = `map_${ACT_MAP[run?.act ?? 1].biomeKey}`;
+    } else if (screen === 'shop') {
+      track = 'shop';
+    } else if (screen === 'event' || screen === 'campfire') {
+      track = 'event';
+    }
+    audioEngine.setBgmScene(track);
+  }, [screen, activeStory, battle, run?.act]);
+
+  useEffect(() => {
+    if (!battle || battle.status !== 'ongoing') {
+      prevEncoreRef.current = { battleId: battle?.battleId ?? '', gauge: battle?.encoreGauge ?? 0 };
+      return;
+    }
+    const prev = prevEncoreRef.current;
+    if (prev.battleId === battle.battleId) {
+      if (prev.gauge < 100 && battle.encoreGauge >= 100) {
+        audioEngine.playEncoreReady(100);
+      } else if (battle.difficulty === 'million_mix' && prev.gauge < 50 && battle.encoreGauge >= 50) {
+        audioEngine.playEncoreReady(50);
+      }
+    }
+    prevEncoreRef.current = { battleId: battle.battleId, gauge: battle.encoreGauge };
+  }, [battle]);
 
   const clearScheduledTimers = () => {
     for (const id of timersRef.current) window.clearTimeout(id);
@@ -405,6 +474,7 @@ export function App() {
     opts: { mode: 'battle_enter' | 'battle_exit'; title: string; subtitle: string; accent: string },
     fn: () => void,
   ) => {
+    audioEngine.playStageWipe(opts.mode);
     setWipeOverlay({ ...opts, phase: 'covering' });
     scheduleUi(() => {
       fn();
@@ -431,6 +501,7 @@ export function App() {
   };
 
   const triggerStarUpToast = (idolId: IdolId, stars: 2 | 3) => {
+    audioEngine.playStarUp(stars);
     setStarUpToast({ idolId, stars });
     scheduleUi(() => {
       setStarUpToast((cur) => (cur?.idolId === idolId && cur.stars === stars ? null : cur));
@@ -897,6 +968,7 @@ export function App() {
 
     setBattlePhase('victory_wait');
     setBattleBanner('★ 战斗胜利！ ★');
+    audioEngine.playBattleEnd(true);
 
     const rescueEnemy = resolvedBattle.enemies.find((e) => ENEMY_MAP[e.configId].isRescueRole);
     const partyIds = [...resolvedBattle.active, ...resolvedBattle.bench].map((i) => i.id);
@@ -1074,6 +1146,7 @@ export function App() {
   const handleBattleDefeat = (resolvedBattle: BattleState) => {
     setBattlePhase('victory_wait');
     setBattleBanner('全员体力耗尽…');
+    audioEngine.playBattleEnd(false);
     schedule(() => finalizeDefeat(resolvedBattle), Math.round(1050 / speed));
   };
 
@@ -1107,6 +1180,7 @@ export function App() {
       (e) => e.tier === 'boss' && e.hp > 0 && e.phase > (prevPhases.get(e.uid) ?? 1),
     );
     if (enragedBoss && nextBattle.status === 'ongoing') {
+      audioEngine.playBossPhase();
       flashStageAlert(
         {
           kind: 'boss_phase',
@@ -1147,6 +1221,7 @@ export function App() {
     setReorderMode(false);
     setReorderSourceId(null);
     setBattlePhase('cutin');
+    audioEngine.playPersonalBurst();
     setStageAlertCutIn({
       kind: 'burst',
       title: `⚡ 个人爆发 · ${cfg.mmBurstSkill.name}`,
@@ -1191,8 +1266,10 @@ export function App() {
     setBattlePhase('cutin');
     setBattleBanner(banner.title);
     setCutInBanner(banner);
+    audioEngine.playCutInFanfare();
 
     schedule(() => {
+      audioEngine.playCutInSparkle();
       setCutInBanner((c) => (c ? { ...c, phase: 'holding' } : c));
     }, 240);
 
@@ -1209,6 +1286,7 @@ export function App() {
     schedule(() => {
       const cur = battleRef.current;
       if (!cur) return;
+      audioEngine.playCutInImpact();
       const afterUlt = useUnitUltimate(cur, unitId);
       setBattle(afterUlt);
       if (afterUlt.status === 'victory') {
@@ -1271,6 +1349,7 @@ export function App() {
         const koName = IDOL_MAP[koEv.targetIdolId].name;
         const subName = IDOL_MAP[swapEv.targetIdolId].name;
         extraPauseMs = Math.round(1380 / speed);
+        audioEngine.playReliefAlert();
         flashStageAlert(
           {
             kind: 'relief',
@@ -1565,6 +1644,7 @@ export function App() {
                 <GameIcon name="book" size={13} />
                 <span>玩法介绍</span>
               </button>
+              <AudioModeButton compact />
             </div>
           </header>
 
@@ -1714,6 +1794,7 @@ export function App() {
                 <GameIcon name="swap" size={13} />
                 <span>编排队伍</span>
               </button>
+              <AudioModeButton compact />
             </div>
           </header>
 
@@ -2112,7 +2193,10 @@ export function App() {
                 {[0, 1, 2].map((slotIdx) => {
                   const note = battle.resonanceTrack[slotIdx];
                   return (
-                    <span key={slotIdx} className={`note-slot ${note ?? ''}`}>
+                    <span
+                      key={`${slotIdx}_${note ?? 'empty'}`}
+                      className={`note-slot ${note ? `${note} is-filled` : ''}`}
+                    >
                       {note === 'jam' ? '杂' : note ? SPEC_SHORT[note] : '·'}
                     </span>
                   );
@@ -2137,7 +2221,16 @@ export function App() {
                   Encore <span className="num-readout encore-pct-num">{battle.encoreGauge}%</span>
                 </span>
                 <div className="encore-bar-track">
-                  <div className="encore-bar-fill" style={{ width: `${battle.encoreGauge}%` }} />
+                  <div
+                    className={`encore-bar-fill ${
+                      battle.encoreGauge >= 100
+                        ? 'is-ready-100'
+                        : battle.difficulty === 'million_mix' && battle.encoreGauge >= 50
+                          ? 'is-ready-50'
+                          : ''
+                    }`}
+                    style={{ width: `${battle.encoreGauge}%` }}
+                  />
                 </div>
               </div>
               <button
@@ -2148,6 +2241,7 @@ export function App() {
               >
                 {speed}x
               </button>
+              <AudioModeButton compact />
             </div>
           </header>
 
@@ -2670,6 +2764,10 @@ export function App() {
                         {...longPress.bind(() => setInspectSkill({ idolId: battleIdol.id, skill: sk }))}
                         onClick={() => {
                           if (!canCast) return;
+                          audioEngine.playNotePush(
+                            battleIdolCfg.specialty,
+                            battle.resonanceTrack.length,
+                          );
                           handleBattleUpdate(
                             useIdolSkill(battle, battleIdol.id, slot as 1 | 2, battle.selectedEnemyUid),
                           );
