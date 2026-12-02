@@ -879,4 +879,129 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     // Mirai takes 2 hits with 25% shield pierce -> loses HP immediately
     expect(bPierce.active[1].hp).toBeLessThan(miraiHpPre);
   });
+
+  it('enforces 1 free swap per battle across difficulties, decays bench buffs/shields, prevents Boss phase KO leaks/victory flip, and halts dead enemy mid-turn', () => {
+    // 1. Unified 1 free swap per battle on normal & million_mix + no turn reset
+    for (const diff of ['normal', 'million_mix'] as const) {
+      const swapRun = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['kaori'], diff);
+      let bSwap = createBattleState(swapRun, ['boss_chupacabra']);
+      expect(bSwap.freeSwapsLeft).toBe(1);
+      const ap0 = bSwap.ap;
+      bSwap = swapBenchIdol(bSwap, 0, 0); // free swap
+      expect(bSwap.freeSwapsLeft).toBe(0);
+      expect(bSwap.ap).toBe(ap0);
+
+      // 2nd swap (reposition) costs 1 AP even after advancing to turn 2
+      bSwap = beginNextPlayerTurn(bSwap);
+      expect(bSwap.freeSwapsLeft).toBe(0);
+      const apT2 = bSwap.ap;
+      bSwap = swapActivePositions(bSwap, 0, 1);
+      expect(bSwap.ap).toBe(apT2 - 1);
+
+      // Rejected when AP is 0 and freeSwapsLeft is 0
+      const noApSwap = swapBenchIdol({ ...bSwap, ap: 0 }, 0, 0);
+      expect(noApSwap.active[0].id).toBe(bSwap.active[0].id);
+    }
+
+    // 2. Bench shield, tempAtkBuffTurns/Pct, and swap boost flags decay on turn advance
+    const benchDecayRun = makeTestRun(['mirai', 'shizuka', 'tsubasa'], ['kaori']);
+    let bDecay = createBattleState(benchDecayRun, ['boss_chupacabra']);
+    bDecay = {
+      ...bDecay,
+      bench: bDecay.bench.map((b) => ({
+        ...b,
+        shield: 40,
+        tempAtkBuffPct: 30,
+        tempAtkBuffTurns: 1,
+        swappedSkillBoostReady: true,
+        elenaSwapBoostReady: true,
+      })),
+    };
+    bDecay = beginNextPlayerTurn(bDecay);
+    expect(bDecay.bench[0].shield).toBe(20);
+    expect(bDecay.bench[0].tempAtkBuffTurns).toBe(0);
+    expect(bDecay.bench[0].tempAtkBuffPct).toBe(0);
+    expect(bDecay.bench[0].swappedSkillBoostReady).toBe(false);
+    expect(bDecay.bench[0].elenaSwapBoostReady).toBe(false);
+
+    // 3a. Boss phase transition KO'ing Shizuka on S2 must not wipe subbed-in bench idol's stacks,
+    // and must reset Shizuka's stacks cleanly on bench
+    const koSubRun = makeTestRun(['shizuka', 'mirai', 'tsubasa'], ['tsumugi'], 'million_mix');
+    koSubRun.relicIds = [];
+    let bKoSub = createBattleState(koSubRun, ['boss_million_phantom']);
+    bKoSub = {
+      ...bKoSub,
+      active: bKoSub.active.map((a) =>
+        a.id === 'shizuka' ? { ...a, hp: 1, shield: 0, evadeCharges: 0, swordStacks: 4 } : a,
+      ),
+      bench: bKoSub.bench.map((b) => (b.id === 'tsumugi' ? { ...b, marks: 3 } : b)),
+      enemies: bKoSub.enemies.map((e) => ({ ...e, hp: Math.floor(e.maxHp * 0.7) + 1, armor: 0 })),
+      partyNextCrit: true,
+    };
+    bKoSub = useIdolSkill(bKoSub, 'shizuka', 2);
+    expect(bKoSub.status).toBe('ongoing');
+    expect(bKoSub.active[0].id).toBe('tsumugi');
+    expect(bKoSub.active[0].marks).toBe(3);
+    expect(bKoSub.bench[0].id).toBe('shizuka');
+    expect(bKoSub.bench[0].ko).toBe(true);
+    expect(bKoSub.bench[0].swordStacks).toBe(0);
+
+    // 3b. Sky Fan triggering Boss phase wipe during Matsuri S2 stays 'defeat' (never flips to 'victory')
+    const wipeRun = makeTestRun(['matsuri', 'mirai', 'shizuka'], [], 'million_mix');
+    wipeRun.relicIds = ['tomoka_sky_fan'];
+    let bWipe = createBattleState(wipeRun, ['boss_million_phantom']);
+    bWipe = {
+      ...bWipe,
+      active: bWipe.active.map((a) => ({ ...a, hp: 1, shield: 100, evadeCharges: 0 })),
+      enemies: bWipe.enemies.map((e) => ({ ...e, hp: Math.floor(e.maxHp * 0.7) + 10, armor: 0 })),
+    };
+    bWipe = useIdolSkill(bWipe, 'matsuri', 2);
+    expect(bWipe.status).toBe('defeat');
+
+    // 3c. Player-turn evade during Boss phase counterattack refunds hanasakuya_fan AP immediately
+    const fanPhaseRun = makeTestRun(['emily', 'mirai', 'shizuka'], [], 'million_mix');
+    fanPhaseRun.relicIds = ['hanasakuya_fan'];
+    let bFanPhase = createBattleState(fanPhaseRun, ['boss_million_phantom']);
+    bFanPhase = {
+      ...bFanPhase,
+      active: bFanPhase.active.map((a) =>
+        a.id === 'emily' ? { ...a, evadeCharges: 1 } : { ...a, hp: 500, shield: 100 },
+      ),
+      enemies: bFanPhase.enemies.map((e) => ({ ...e, hp: Math.floor(e.maxHp * 0.7) + 5, armor: 0 })),
+      partyNextCrit: true,
+    };
+    const apBeforeFanPhase = bFanPhase.ap;
+    bFanPhase = useIdolSkill(bFanPhase, 'mirai', 1); // -1 AP, triggers phase 2 AoE -> Emily evades -> +1 AP now
+    expect(bFanPhase.ap).toBe(apBeforeFanPhase);
+    expect(bFanPhase.pendingNextTurnAp).toBe(0);
+
+    // 4. Dead enemy killed by evade counter mid-executeEnemyStep halts remaining hits, jam, and intent advance
+    const counterKillRun = makeTestRun(['emily', 'mirai', 'shizuka']);
+    counterKillRun.roster.emily.stars = 3;
+    let bKill = createBattleState(counterKillRun, ['noise_phantom', 'akane_doll']);
+    bKill = {
+      ...bKill,
+      active: bKill.active.map((a) =>
+        a.id === 'emily' ? { ...a, evadeCharges: 1 } : { ...a, shield: 0 },
+      ),
+      enemies: bKill.enemies.map((e, idx) =>
+        idx === 0
+          ? {
+              ...e,
+              hp: 1,
+              armor: 0,
+              intentIndex: 0,
+              currentIntent: { type: 'noise_jam', label: '杂音注入共鸣轨', power: 121 },
+            }
+          : e,
+      ),
+    };
+    const miraiHpBeforeKill = bKill.active[1].hp;
+    bKill = executeEnemyStep(bKill, 0);
+    expect(bKill.status).toBe('ongoing');
+    expect(bKill.enemies[0].hp).toBe(0);
+    expect(bKill.enemies[0].intentIndex).toBe(0);
+    expect(bKill.resonanceTrack).toEqual([]);
+    expect(bKill.active[1].hp).toBe(miraiHpBeforeKill);
+  });
 });

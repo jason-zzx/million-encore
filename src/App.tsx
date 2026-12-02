@@ -1333,7 +1333,11 @@ export function App() {
       const cur = battleRef.current;
       if (!cur || cur.status !== 'ongoing') return;
       const enemy = cur.enemies[enemyIdx];
-      if (enemy) setBattleBanner(`⚠ ${enemy.name} · ${enemy.currentIntent.label}`);
+      if (!enemy || enemy.hp <= 0) {
+        runStep(pos + 1);
+        return;
+      }
+      setBattleBanner(`⚠ ${enemy.name} · ${enemy.currentIntent.label}`);
 
       const prevSeq = cur.nextEventSeq;
       const afterStep = executeEnemyStep(cur, enemyIdx);
@@ -2268,6 +2272,7 @@ export function App() {
                   {reorderSourceId
                     ? `已选 ${IDOL_MAP[reorderSourceId].name}，点另一人互换位置`
                     : '调整站位中：请先后点选 2 名出战偶像'}
+                  （{battle.freeSwapsLeft > 0 ? '本战免费 1 次' : '耗 1 AP'}）
                 </div>
               )}
 
@@ -2583,7 +2588,11 @@ export function App() {
                 <button
                   type="button"
                   className={`pixel-btn ${reorderMode ? 'pixel-btn-primary' : ''}`}
-                  disabled={battle.active.length <= 1 || battlePhase !== 'player'}
+                  disabled={
+                    battle.active.length <= 1 ||
+                    battlePhase !== 'player' ||
+                    (!reorderMode && battle.freeSwapsLeft <= 0 && battle.ap < 1)
+                  }
                   onClick={() => {
                     setReorderMode((r) => !r);
                     setReorderSourceId(null);
@@ -2852,11 +2861,7 @@ export function App() {
                 <div className="section-heading">
                   <div className="heading-title">
                     <span>
-                      后援轮换（
-                      {battle.difficulty === 'normal'
-                        ? '免费不限次'
-                        : `免费剩 ${battle.freeSwapsLeft} 次，超出耗 1 AP`}
-                      ）
+                      后援轮换（本战免费剩 {battle.freeSwapsLeft} 次，超出耗 1 AP）
                     </span>
                   </div>
                   <div className="heading-actions">

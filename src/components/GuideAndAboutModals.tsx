@@ -242,7 +242,7 @@ export function GameplayGuideModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <p>
                   每回合全队共享 AP，可自由分配给前排偶像释放 <strong>1 AP 常用技</strong> 或{' '}
-                  <strong>2 AP 招牌技</strong>；前排站位可在战斗中随时调换（普通难度免费，MM 难度与后援换人共享每回合 1 次免费额度）。
+                  <strong>2 AP 招牌技</strong>；前排站位可在战斗中随时调换（全难度与后援换人共享每场战斗 1 次免费额度，之后每次消耗 1 AP）。
                 </p>
               </div>
               <div className="guide-item-card">
