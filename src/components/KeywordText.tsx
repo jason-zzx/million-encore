@@ -20,7 +20,7 @@ export interface KeywordDef {
 export const KEYWORD_DEFS: Record<string, KeywordDef> = {
   灵巧: {
     title: '灵巧',
-    desc: '受击时消耗 1 层完全闪避该次伤害，并立即回敬 55% 攻击力的穿透反击。',
+    desc: '上限 1 层；受击时消耗 1 层完全闪避该次伤害，并回敬 55% 攻击力的穿透反击。已有灵巧时再次获得会转为反击增伤（每层 +35%，上限 3 层，反击后清空）。',
   },
   破甲: {
     title: '破甲',
@@ -64,7 +64,7 @@ export const KEYWORD_DEFS: Record<string, KeywordDef> = {
   },
   疾风连舞: {
     title: '疾风连舞',
-    desc: 'Da × 3 触发：每回合首次 +2 AP（同回合后续 +1 AP），前卫获得 1 层灵巧。',
+    desc: 'Da × 3 触发：每回合首次 +2 AP（同回合后续 +1 AP），前卫获得 1 层灵巧（溢出转为反击增伤）。',
   },
   星光耀斑: {
     title: '星光耀斑',

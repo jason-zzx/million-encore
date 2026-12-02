@@ -94,7 +94,7 @@ function makeBattleIdol(
     hp = Math.min(maxHp, hp + Math.round(maxHp * 0.1));
   }
   if (relicIds.includes('takagi_rush_contract')) {
-    hp = Math.max(1, Math.round(hp * 0.88));
+    hp = Math.max(1, Math.round(hp * 0.9));
   }
 
   let atk = base.atk + entry.bonusAtk;
@@ -127,6 +127,7 @@ function makeBattleIdol(
     tempAtkBuffTurns: 0,
     nextCritGuaranteed: false,
     evadeCharges: 0,
+    evadeBonusStacks: 0,
     swappedSkillBoostReady: false,
     elenaSwapBoostReady: false,
     nextSkillCritBonus: 0,
@@ -141,12 +142,14 @@ function getEnemyDifficultyMultipliers(
   difficulty: Difficulty,
 ): { hpMult: number; atkMult: number; armorMult: number } {
   if (difficulty !== 'million_mix') {
-    return { hpMult: 1.0, atkMult: 1.0, armorMult: 1.0 };
+    if (act === 1) return { hpMult: 1.0, atkMult: 1.0, armorMult: 1.0 };
+    if (act === 2) return { hpMult: 1.1, atkMult: 1.12, armorMult: 1.08 };
+    return { hpMult: 1.24, atkMult: 1.24, armorMult: 1.18 };
   }
   if (act === 1) return { hpMult: 1.2, atkMult: 1.15, armorMult: 1.15 };
-  if (act === 2) return { hpMult: 1.24, atkMult: 1.19, armorMult: 1.2 };
-  if (act === 3) return { hpMult: 1.35, atkMult: 1.29, armorMult: 1.25 };
-  return { hpMult: 1.31, atkMult: 1.27, armorMult: 1.2 };
+  if (act === 2) return { hpMult: 1.2, atkMult: 1.14, armorMult: 1.15 };
+  if (act === 3) return { hpMult: 1.44, atkMult: 1.38, armorMult: 1.34 };
+  return { hpMult: 1.48, atkMult: 1.4, armorMult: 1.38 };
 }
 
 function scaleEnemyIntent(
@@ -204,6 +207,8 @@ function makeBattleEnemy(enemyId: EnemyId, idx: number, difficulty: Difficulty):
     intentIndex: 0,
     currentIntent: scaleEnemyIntent(cfg.intents[0], enemyId, difficulty),
     phase: 1,
+    interruptCount: 0,
+    chargeInterruptHits: 0,
     halfHpTriggered: false,
     isRescueRole: cfg.isRescueRole,
   };
@@ -274,10 +279,7 @@ export function createBattleState(
   if (run.relicIds.includes('minako_mega_fried_rice')) startAp = Math.max(1, startAp - 1);
 
   let encoreGauge = 0;
-  if (
-    run.relicIds.includes('theater_ticket') &&
-    (activeUnitIds.length > 0 || partialUnitIds.length > 0)
-  ) {
+  if (run.relicIds.includes('theater_ticket')) {
     encoreGauge += 12;
   }
   if (run.forecastId === 'forecast_visual_prism') {
@@ -312,7 +314,6 @@ export function createBattleState(
       (idx === 0 && run.relicIds.includes('mirai_hairpin') ? 14 : 0) +
       (idx === 0 && hasKotohaBench ? 16 : 0),
     marks: hasHanasakuya && idol.id === 'tsumugi' ? Math.max(idol.marks, 2) : idol.marks,
-    evadeCharges: hasHanasakuya && idol.id === 'emily' ? Math.max(idol.evadeCharges, 1) : idol.evadeCharges,
     atkBuffPct: Math.min(120, idol.atkBuffPct + permAtkStart),
   }));
 
@@ -467,10 +468,23 @@ function applyEnemyDebuff(
   return applied ? grantHanasakuyaMark(next) : next;
 }
 
+function addEvadeToIdol(idol: BattleIdolState): BattleIdolState {
+  if (idol.ko) return idol;
+  return idol.evadeCharges < 1
+    ? { ...idol, evadeCharges: 1 }
+    : { ...idol, evadeBonusStacks: Math.min(3, idol.evadeBonusStacks + 1) };
+}
+
 function interruptChargingEnemies(state: BattleState, stunLabel: string): BattleState {
+  const resisted: BattleEnemyState[] = [];
   const enemies = state.enemies.map((e) => {
     if (e.hp <= 0) return e;
     if (e.currentIntent.type !== 'charge' && e.currentIntent.type !== 'charged_ult') return e;
+    if (e.interruptCount >= 1 && e.armor > 0 && e.chargeInterruptHits < 1) {
+      const updated = { ...e, chargeInterruptHits: e.chargeInterruptHits + 1 };
+      resisted.push(updated);
+      return updated;
+    }
     const cfg = ENEMY_MAP[e.configId];
     let nextIdx = e.intentIndex;
     if (e.currentIntent.type === 'charge') {
@@ -483,9 +497,28 @@ function interruptChargingEnemies(state: BattleState, stunLabel: string): Battle
       ...e,
       intentIndex: nextIdx,
       currentIntent: { type: 'stunned' as const, label: stunLabel },
+      interruptCount: e.interruptCount + 1,
+      chargeInterruptHits: 0,
     };
   });
-  return { ...state, enemies };
+  let next: BattleState = { ...state, enemies };
+  for (const r of resisted) {
+    next = pushEvent(next, {
+      kind: 'status',
+      vfx: 'buff',
+      sourceEnemyUid: r.uid,
+      text: '打断抗性 (1/2)',
+      color: '#ffe15a',
+      delayGroup: 1,
+    });
+    next = pushLog(
+      next,
+      'system',
+      `${r.name} 触发打断抗性：需击破护盾或再打断 1 次才能彻底晕眩！`,
+      '#ffe15a',
+    );
+  }
+  return next;
 }
 
 function triggerHanasakuyaFan(state: BattleState, isEnemyTurn: boolean, actorId?: IdolId): BattleState {
@@ -687,9 +720,25 @@ function checkBossPhaseTransitions(state: BattleState): BattleState {
         next = pushLog(
           next,
           'enemy',
-          `⚠ ${e.name} 步入第 2 阶段！获得 +220 护盾、攻击提高并注入 1 枚杂音格！`,
+          `⚠ ${e.name} 步入第 2 阶段！获得 +220 护盾、攻击提高、注入 1 枚杂音格并立即发动全体反击！`,
           '#c084fc',
         );
+        const p2Power = Math.round(
+          updated.atk *
+            0.24 *
+            (updated.weakTurns > 0 ? 0.72 : 1.0) *
+            (next.relicIds.includes('twins_prank_spring') ? 1.18 : 1.0),
+        );
+        next = pushEvent(next, {
+          kind: 'status',
+          vfx: 'enemy_aoe',
+          sourceEnemyUid: updated.uid,
+          text: '三色星幕震荡 ×2',
+          color: '#c084fc',
+          delayGroup: 2,
+        });
+        next = hitActiveParty(next, p2Power, 2, updated.uid, '三色星幕震荡', 0.2);
+        if (next.status === 'defeat') return next;
       } else if (e.phase <= 2 && e.hp <= e.maxHp * 0.35) {
         const updated: BattleEnemyState = {
           ...e,
@@ -712,9 +761,22 @@ function checkBossPhaseTransitions(state: BattleState): BattleState {
         next = pushLog(
           next,
           'enemy',
-          `⚠ ${e.name} 狂暴进入第 3 阶段！清除减益、+280 护盾，必杀技升级为全体毁灭打击！`,
+          `⚠ ${e.name} 狂暴进入第 3 阶段！清除减益、+280 护盾、必杀技升级为全体毁灭打击，并立即发动全体反噬！`,
           '#ff4d94',
         );
+        const p3Power = Math.round(
+          updated.atk * 0.33 * (next.relicIds.includes('twins_prank_spring') ? 1.18 : 1.0),
+        );
+        next = pushEvent(next, {
+          kind: 'status',
+          vfx: 'enemy_aoe',
+          sourceEnemyUid: updated.uid,
+          text: '终焉剧目反噬 ×2',
+          color: '#ff4d94',
+          delayGroup: 2,
+        });
+        next = hitActiveParty(next, p3Power, 2, updated.uid, '终焉剧目反噬', 0.2);
+        if (next.status === 'defeat') return next;
       }
     } else if (!e.halfHpTriggered && e.hp <= e.maxHp * 0.5) {
       const shieldBonus = e.configId === 'boss_chupacabra' ? 70 : e.configId === 'boss_destraon' ? 120 : 180;
@@ -933,11 +995,11 @@ function gainCombatFunds(state: BattleState, amount: number, sourceLabel: string
   return next;
 }
 
-function triggerSkyFanBlast(state: BattleState): BattleState {
+function triggerSkyFanBlast(state: BattleState, ratio = 0.5): BattleState {
   if (!state.relicIds.includes('tomoka_sky_fan') || state.status !== 'ongoing') return state;
   const totalShield = state.active.reduce((sum, a) => (a.ko ? sum : sum + a.shield), 0);
   if (totalShield <= 0) return state;
-  const dmg = Math.max(1, Math.round(totalShield * 0.85));
+  const dmg = Math.max(1, Math.round(totalShield * ratio));
   let next = state;
   const enemies = next.enemies.map((e) =>
     e.hp <= 0 ? e : { ...e, hp: Math.max(0, e.hp - dmg) },
@@ -958,7 +1020,7 @@ function triggerSkyFanBlast(state: BattleState): BattleState {
   next = pushLog(
     next,
     'system',
-    `【朋花的天空羽扇】将全队 ${totalShield} 点护盾化为星光轰炸 → 全体敌人 -${dmg} 穿透伤害！`,
+    `【朋花的天空羽扇】将全队 ${totalShield} 点护盾化为 ${Math.round(ratio * 100)}% 星光轰炸 → 全体敌人 -${dmg} 穿透伤害！`,
     '#7dd3fc',
   );
   next = checkBattleVictory(refreshSelectedEnemy(next));
@@ -1079,7 +1141,7 @@ function addPartyShield(
   amount: number,
   actorId?: IdolId,
   delayGroup = 1,
-  triggerSkyFan = false,
+  skyFanRatio = 0,
 ): BattleState {
   const mult = getShieldMult(state);
   const gain = Math.max(1, Math.round(amount * mult));
@@ -1102,8 +1164,8 @@ function addPartyShield(
     `${actorId ? IDOL_MAP[actorId].name : '全队'} 展开防护：全体获得 +${gain} 护盾`,
     '#6be0ff',
   );
-  if (triggerSkyFan) {
-    next = triggerSkyFanBlast(next);
+  if (skyFanRatio > 0) {
+    next = triggerSkyFanBlast(next, skyFanRatio);
   }
   return next;
 }
@@ -1184,9 +1246,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
   } else if (track.every((n) => n === 'dance')) {
     const allEvade = next.relicIds.includes('umi_ballet_shoes');
     const active = next.active.map((idol, idx) =>
-      !idol.ko && (allEvade || idx === 0)
-        ? { ...idol, evadeCharges: idol.evadeCharges + 1 }
-        : idol,
+      !idol.ko && (allEvade || idx === 0) ? addEvadeToIdol(idol) : idol,
     );
     const daApGain = next.daRefundUsed ? 1 : 2;
     next = { ...next, active, ap: next.ap + daApGain, daRefundUsed: true };
@@ -1209,7 +1269,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
     );
   } else if (track.every((n) => n === 'visual')) {
     const shieldAmt = Math.round((24 + next.act * 6) * fairyMult);
-    next = addPartyShield(next, shieldAmt, undefined, 2, true);
+    next = addPartyShield(next, shieldAmt, undefined, 2, 0.75);
     next = addEncore(next, 35);
     next = pushEvent(next, {
       kind: 'resonance',
@@ -1264,13 +1324,17 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
         .map((e) => e.uid),
     );
     const afterInt = interruptChargingEnemies(next, '姿态崩解·失衡');
+    const stunnedCharging = afterInt.enemies.some(
+      (e) => prevCharging.has(e.uid) && e.currentIntent.type === 'stunned',
+    );
     const enemies = afterInt.enemies.map((e) =>
       e.hp <= 0
         ? e
         : {
             ...e,
             hp: Math.max(0, e.hp - dmg),
-            vulnerableTurns: e.vulnerableTurns + (prevCharging.has(e.uid) ? 2 : 0),
+            vulnerableTurns:
+              e.vulnerableTurns + (prevCharging.has(e.uid) && e.currentIntent.type === 'stunned' ? 2 : 0),
           },
     );
     next = applyEnemyDebuff({ ...afterInt, enemies }, 'all', { minWeak: 2 });
@@ -1282,7 +1346,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
       if (!next.turnFlags.tristarBatonAp) {
         next = { ...next, ap: next.ap + 1, turnFlags: { ...next.turnFlags, tristarBatonAp: true } };
       }
-      if (next.tristarBatonAtkStacks < 10) {
+      if (next.tristarBatonAtkStacks < 6) {
         next = { ...next, tristarBatonAtkStacks: next.tristarBatonAtkStacks + 1 };
         next = grantPermAtkToActive(next, 10);
       }
@@ -1298,12 +1362,13 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
       next = addEncore(next, 12);
     }
 
-    const msg =
-      prevCharging.size > 0
-        ? `三维协奏！击破蓄力大招 -${dmg}`
+    const msg = stunnedCharging
+      ? `三维协奏！击破蓄力大招 -${dmg}`
+      : prevCharging.size > 0
+        ? `三维协奏！削减蓄力抗性 -${dmg}`
         : `三维协奏！全体合击 -${dmg}`;
     next = pushEvent(next, {
-      kind: prevCharging.size > 0 ? 'interrupt' : 'resonance',
+      kind: stunnedCharging ? 'interrupt' : 'resonance',
       vfx: 'resonance',
       resonanceType: 'trinity',
       delayGroup: 2,
@@ -1313,7 +1378,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
     next = pushLog(
       next,
       'system',
-      `【${msg}】敌方全体陷入 2 回合虚弱${prevCharging.size > 0 ? '，大招蓄力已被彻底打断并失衡破甲！' : '！'}`,
+      `【${msg}】敌方全体陷入 2 回合虚弱${stunnedCharging ? '，大招蓄力已被彻底打断并失衡破甲！' : '！'}`,
       '#ffe15a',
     );
     next = checkBattleVictory(refreshSelectedEnemy(next));
@@ -1322,8 +1387,8 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
 
   if (next.status === 'ongoing' && next.activeUnitIds.includes('tristar_vision')) {
     const mult = isTrinity ? 2 : 1;
-    next = addPartyShield(next, 10 * mult, undefined, 2);
-    next = addEncore(next, 10 * mult);
+    next = addPartyShield(next, 6 * mult, undefined, 2);
+    next = addEncore(next, 6 * mult);
   }
   if (next.status === 'ongoing' && next.activeUnitIds.includes('cleasky')) {
     next = healParty(next, 0.06, true, undefined, 2);
@@ -1537,7 +1602,7 @@ export function useIdolSkill(
       }
       next = addEncore(next, 14);
     } else {
-      next = addPartyShield(next, 16, 'matsuri', 0, true);
+      next = addPartyShield(next, 16, 'matsuri', 0, 0.5);
       for (let i = 0; i < next.enemies.length; i += 1) {
         next = applyDamageToEnemy(next, i, curActor, 1.25, {
           vfx: 'aoe',
@@ -1562,9 +1627,7 @@ export function useIdolSkill(
       }
       next = {
         ...next,
-        active: next.active.map((a, idx) =>
-          idx === actorIdx ? { ...a, evadeCharges: Math.max(a.evadeCharges, 1) } : a,
-        ),
+        active: next.active.map((a, idx) => (idx === actorIdx ? addEvadeToIdol(a) : a)),
       };
       next = pushEvent(next, {
         kind: 'status',
@@ -1633,7 +1696,7 @@ export function useIdolSkill(
         skillName: skill.name,
         skillApCost: skillSlot,
       });
-      next = addPartyShield(next, 12, 'iku', 1, true);
+      next = addPartyShield(next, 12, 'iku', 1, 0.5);
       next = addEncore(next, 12);
       if (isStar3) {
         const totalShield = next.active.reduce((sum, a) => (a.ko ? sum : sum + a.shield), 0);
@@ -1669,7 +1732,7 @@ export function useIdolSkill(
       next = {
         ...next,
         active: next.active.map((a, idx) =>
-          idx === actorIdx && !a.ko ? { ...a, evadeCharges: Math.max(a.evadeCharges, 1) } : a,
+          idx === actorIdx && !a.ko ? addEvadeToIdol(a) : a,
         ),
       };
       next = healSingleIdol(next, 'umi', 0.08, 'umi', 0, 1);
@@ -1942,7 +2005,7 @@ export function useIdolSkill(
         });
       }
       next = applyEnemyDebuff(next, 'all', { weak: 1 });
-      next = addPartyShield(next, 14, 'megumi', 1, true);
+      next = addPartyShield(next, 14, 'megumi', 1, 0.5);
     }
   } else if (idolId === 'tomoka') {
     if (skillSlot === 1) {
@@ -1952,12 +2015,12 @@ export function useIdolSkill(
         skillApCost: skillSlot,
       });
       if (targetIdx !== -1 && next.enemies[targetIdx]) {
-        next = applyEnemyDebuff(next, [targetIdx], { weak: 2, vuln: 1 });
+        next = applyEnemyDebuff(next, [targetIdx], { weak: 1, vuln: 1 });
       }
       next = healSingleIdol(next, 'lowest', 0.1, 'tomoka', 0, 1);
     } else {
       next = healParty(next, 0.12, true, 'tomoka', 0);
-      next = addPartyShield(next, 18, 'tomoka', 0, true);
+      next = addPartyShield(next, 18, 'tomoka', 0, 0.5);
       const hitDebuffed = next.enemies.some((e) => e.hp > 0 && (e.vulnerableTurns > 0 || e.weakTurns > 0));
       for (let i = 0; i < next.enemies.length; i += 1) {
         next = applyDamageToEnemy(next, i, curActor, 1.25, {
@@ -2071,7 +2134,7 @@ export function useIdolSkill(
       next = pushLog(next, 'player', '樱守歌织「圣歌祈愿」：全体出战偶像攻击力 +15% (2回合)', '#ffd84d');
     } else {
       next = healParty(next, 0.14, true, 'kaori', 0);
-      next = addPartyShield(next, 14, 'kaori', 1, true);
+      next = addPartyShield(next, 14, 'kaori', 1, 0.5);
       next = applyTempAtkBuff(next, 'all', 25, 2);
       if (isStar3 && !next.kaoriApRefundUsed) {
         const jamIdx = next.resonanceTrack.indexOf('jam');
@@ -2173,7 +2236,7 @@ export function useIdolSkill(
         skillName: skill.name,
         skillApCost: skillSlot,
       });
-      const goldGain = isStar3 ? 20 : 12;
+      const goldGain = 12;
       next = gainCombatFunds(next, goldGain, '马场木实');
       next = pushEvent(next, {
         kind: 'status',
@@ -2185,7 +2248,8 @@ export function useIdolSkill(
       });
       next = pushLog(next, 'player', `马场木实 缴获 +${goldGain} 剧场金币`, '#ffd84d');
     } else {
-      const effectivePool = next.fundsSnapshot + (isStar3 ? Math.round(next.spentGoldSnapshot * 0.5) : 0);
+      const effectivePool =
+        next.fundsSnapshot + Math.round(next.spentGoldSnapshot * (isStar3 ? 0.6 : 0.3));
       const goldPct = Math.min(2.4, Math.floor(effectivePool / 30) * 0.1);
       next = applyDamageToEnemy(next, targetIdx, curActor, 1.55 * (1 + goldPct), {
         vfx: 'aoe',
@@ -2210,7 +2274,7 @@ export function useIdolSkill(
       next = {
         ...next,
         active: next.active.map((a, idx) =>
-          idx === actorIdx && !a.ko ? { ...a, evadeCharges: Math.max(a.evadeCharges, 1) } : a,
+          idx === actorIdx && !a.ko ? addEvadeToIdol(a) : a,
         ),
       };
       const neighborIds: IdolId[] = [];
@@ -2242,8 +2306,12 @@ export function useIdolSkill(
       }
       next = triggerBurningGirlStack(next);
       next = addEncore(next, 15);
-      if (preDistinctNotes >= 2) {
-        next = { ...next, ap: next.ap + 1 };
+      if (preDistinctNotes >= 2 && !next.turnFlags.elena2ApRefund) {
+        next = {
+          ...next,
+          ap: next.ap + 1,
+          turnFlags: { ...next.turnFlags, elena2ApRefund: true },
+        };
         next = pushLog(next, 'player', '岛原艾琳娜「ファンタジスタ・カーニバル」共鸣轨已含 ≥2 色音符，返还 +1 AP！', '#9bce92');
       }
     }
@@ -2258,7 +2326,7 @@ export function useIdolSkill(
       next = {
         ...next,
         active: next.active.map((a, idx) =>
-          idx === actorIdx && !a.ko ? { ...a, evadeCharges: Math.max(a.evadeCharges, 1) } : a,
+          idx === actorIdx && !a.ko ? addEvadeToIdol(a) : a,
         ),
       };
       next = gainCombatFunds(next, 10, '大神环');
@@ -2298,7 +2366,7 @@ export function useIdolSkill(
         skillName: skill.name,
         skillApCost: skillSlot,
       });
-      next = addPartyShield(next, 14, 'miya', 1, true);
+      next = addPartyShield(next, 14, 'miya', 1, 0.5);
       if (targetIdx !== -1 && next.enemies[targetIdx]) {
         next = applyEnemyDebuff(next, [targetIdx], { weak: 1 });
       }
@@ -2318,7 +2386,7 @@ export function useIdolSkill(
       next = applyEnemyDebuff(next, 'all', { vuln: 2 });
       next = { ...next, partyNextCrit: true };
       if (hadViNote) {
-        next = addPartyShield(next, 18, 'miya', 1, true);
+        next = addPartyShield(next, 18, 'miya', 1, 0.5);
         next = addEncore(next, 15);
       }
       if (isStar3 && !next.miyaStar3UsedThisBattle) {
@@ -2470,6 +2538,9 @@ export function useIdolSkill(
 
   if (skill.apCost === 2 && !next.turnFlags.first2Ap) {
     next = { ...next, turnFlags: { ...next.turnFlags, first2Ap: true } };
+    if (next.relicIds.includes('theater_ticket')) {
+      next = addEncore(next, 10);
+    }
   }
 
   const baseEncore =
@@ -2528,7 +2599,7 @@ export function swapBenchIdol(state: BattleState, activeIdx: number, benchIdx: n
     !state.turnFlags.tamakiBenchSwap &&
     state.bench.some((b, i) => !b.ko && b.id === 'tamaki' && i !== benchIdx);
   if (tamakiOnBench) {
-    inIdol = { ...inIdol, evadeCharges: inIdol.evadeCharges + 1 };
+    inIdol = addEvadeToIdol(inIdol);
   }
   if (inIdol.id === 'anna') {
     inIdol = { ...inIdol, vividOn: true };
@@ -2683,10 +2754,10 @@ export function useTacticalCard(
       color: '#ffe15a',
     });
   } else if (cardId === 'guard_formation') {
-    next = addPartyShield(next, 30, undefined, 0, true);
+    next = addPartyShield(next, 30, undefined, 0, 0.5);
     next = {
       ...next,
-      active: next.active.map((a) => (a.ko ? a : { ...a, evadeCharges: a.evadeCharges + 1 })),
+      active: next.active.map((a) => (a.ko ? a : addEvadeToIdol(a))),
     };
   } else if (cardId === 'sound_cleanse') {
     const cleaned = next.resonanceTrack.filter((n) => n !== 'jam');
@@ -2831,10 +2902,10 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
     dealAoe(2.1);
     next = { ...next, ap: next.ap + 1 };
   } else if (unitId === 'charlotte_charlotte') {
-    next = addPartyShield(next, Math.round(45 * relicMult), leader.id, 0, true);
+    next = addPartyShield(next, Math.round(45 * relicMult), leader.id, 0, 0.5);
     next = {
       ...next,
-      active: next.active.map((a) => (a.ko ? a : { ...a, evadeCharges: a.evadeCharges + 1 })),
+      active: next.active.map((a) => (a.ko ? a : addEvadeToIdol(a))),
     };
     dealAoe(1.55);
   } else if (unitId === 'decided') {
@@ -2878,13 +2949,13 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
     } else {
       dealAoe(2.6, true);
       next = healParty(next, 0.35 * relicMult, true, leader.id, 1);
-      next = addPartyShield(next, Math.round(40 * relicMult), leader.id, 1, true);
+      next = addPartyShield(next, Math.round(40 * relicMult), leader.id, 1, 0.5);
     }
     next = interruptChargingEnemies(next, '被圣光打断·失衡');
   } else if (unitId === 'tristar_vision') {
     dealAoe(2.25);
     next = interruptChargingEnemies(next, '被三色协奏打断·失衡');
-    next = { ...next, ap: next.ap + 2 };
+    next = { ...next, ap: next.ap + 1 };
   } else if (unitId === 'hanasakuya') {
     for (let i = 0; i < next.enemies.length; i += 1) {
       const e = next.enemies[i];
@@ -2899,11 +2970,11 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
     next = healParty(next, 0.2 * relicMult, true, leader.id, 1);
     next = {
       ...next,
-      active: next.active.map((a) => (a.ko ? a : { ...a, evadeCharges: a.evadeCharges + 1 })),
+      active: next.active.map((a) => (a.ko ? a : addEvadeToIdol(a))),
     };
   } else if (unitId === 'tintme') {
     dealAoe(2.2, true);
-    next = addPartyShield(next, Math.round(35 * relicMult), leader.id, 1, true);
+    next = addPartyShield(next, Math.round(35 * relicMult), leader.id, 1, 0.5);
     next = addEncore(next, 25);
   } else if (unitId === 'escape') {
     const tIdx = getTargetEnemyIndex(next);
@@ -2964,7 +3035,7 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
       vfx: 'beam',
       skillName: unitName,
     });
-    next = addPartyShield(next, Math.round(20 * relicMult), leader.id, 1, true);
+    next = addPartyShield(next, Math.round(20 * relicMult), leader.id, 1, 0.5);
   } else if (unitId === 'mighty_sailors') {
     next = {
       ...next,
@@ -3000,12 +3071,14 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
   }
   const idx = state.active.findIndex((i) => i.id === idolId && !i.ko);
   if (idx === -1) return state;
+  if (state.turnFlags[`burst_${idolId}`]) return state;
   const actor = state.active[idx];
   const relicMult = state.relicIds.includes('platinum_mic') ? 1.35 : 1.0;
   let next: BattleState = {
     ...state,
     encoreGauge: state.encoreGauge - 50,
     ultimatesThisBattle: state.ultimatesThisBattle + 1,
+    turnFlags: { ...state.turnFlags, [`burst_${idolId}`]: true },
   };
   const tIdx = getTargetEnemyIndex(next);
   const burstName = IDOL_MAP[idolId].mmBurstSkill.name;
@@ -3108,7 +3181,8 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     }
   } else if (idolId === 'konomi') {
     const effectivePool =
-      next.fundsSnapshot + (actor.stars >= 3 ? Math.round(next.spentGoldSnapshot * 0.5) : 0);
+      next.fundsSnapshot +
+      Math.round(next.spentGoldSnapshot * (actor.stars >= 3 ? 0.6 : 0.3));
     const goldPct = Math.min(4.8, Math.floor(effectivePool / 25) * 0.24);
     dealAoe(1.45 * (1 + goldPct));
   } else if (idolId === 'kotoha') {
@@ -3117,7 +3191,7 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     next = applyTempAtkBuff(next, 'all', 20, 2);
   } else if (idolId === 'iku') {
     next = healParty(next, 0.25 * relicMult, true, 'iku', 0);
-    next = addPartyShield(next, Math.round(25 * relicMult), 'iku', 0, true);
+    next = addPartyShield(next, Math.round(25 * relicMult), 'iku', 0, 0.5);
     next = { ...next, resonanceTrack: next.resonanceTrack.filter((n) => n !== 'jam') };
     dealAoe(1.85);
   } else if (idolId === 'umi') {
@@ -3134,7 +3208,7 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     next = healSingleIdol(next, 'umi', 0.2 * relicMult, 'umi', 0, 1);
     next = {
       ...next,
-      active: next.active.map((a) => (a.ko ? a : { ...a, evadeCharges: a.evadeCharges + 1 })),
+      active: next.active.map((a) => (a.ko ? a : addEvadeToIdol(a))),
     };
     next = applyTempAtkBuff(next, 'all', 25, 2);
   } else if (idolId === 'megumi') {
@@ -3156,7 +3230,7 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     }
   } else if (idolId === 'tomoka') {
     next = healParty(next, 0.3 * relicMult, true, 'tomoka', 0);
-    next = addPartyShield(next, Math.round(30 * relicMult), 'tomoka', 0, true);
+    next = addPartyShield(next, Math.round(30 * relicMult), 'tomoka', 0, 0.5);
     next = applyEnemyDebuff(next, 'all', { vuln: 2, weak: 2 });
     dealAoe(1.75, true, false);
   } else if (idolId === 'momoko') {
@@ -3168,13 +3242,13 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
       vfx: 'beam',
       skillName: burstName,
     });
-    next = addPartyShield(next, Math.round(20 * relicMult), 'momoko', 1, true);
+    next = addPartyShield(next, Math.round(20 * relicMult), 'momoko', 1, 0.5);
   } else if (idolId === 'elena') {
     dealAoe(1.95);
     next = {
       ...next,
       ap: next.ap + 2,
-      active: next.active.map((a) => (a.ko ? a : { ...a, evadeCharges: a.evadeCharges + 1 })),
+      active: next.active.map((a) => (a.ko ? a : addEvadeToIdol(a))),
     };
   } else if (idolId === 'tamaki') {
     dealAoe(0.95);
@@ -3184,7 +3258,7 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     next = { ...next, ap: next.ap + 1 };
   } else if (idolId === 'miya') {
     next = healParty(next, 0.25 * relicMult, true, 'miya', 0);
-    next = addPartyShield(next, Math.round(32 * relicMult), 'miya', 0, true);
+    next = addPartyShield(next, Math.round(32 * relicMult), 'miya', 0, 0.5);
     next = applyEnemyDebuff(next, 'all', { vuln: 2, weak: 2 });
     dealAoe(1.95, true);
   }
@@ -3209,6 +3283,7 @@ function hitSingleActiveIdol(
   rawPower: number,
   sourceEnemyUid?: string,
   attackLabel?: string,
+  shieldPierceRatio = 0,
 ): BattleState {
   const target = state.active[targetIdx];
   if (!target || target.ko) return state;
@@ -3217,9 +3292,14 @@ function hitSingleActiveIdol(
     state.enemies.find((e) => e.uid === sourceEnemyUid)?.name ?? '敌方';
 
   if (target.evadeCharges > 0) {
+    const overflowStacks = target.evadeBonusStacks;
     const active = state.active.map((a, idx) =>
-      idx === targetIdx ? { ...a, evadeCharges: a.evadeCharges - 1 } : a,
+      idx === targetIdx
+        ? { ...a, evadeCharges: a.evadeCharges - 1, evadeBonusStacks: 0 }
+        : a,
     );
+    const evadeText =
+      overflowStacks > 0 ? `灵巧闪避！(反击+${overflowStacks * 35}%)` : '灵巧闪避！';
     let next = pushEvent(
       { ...state, active },
       {
@@ -3227,14 +3307,14 @@ function hitSingleActiveIdol(
         vfx: 'enemy_attack',
         targetIdolId: target.id,
         sourceEnemyUid,
-        text: '灵巧闪避！',
+        text: evadeText,
         color: '#4cb5ff',
       },
     );
     next = pushLog(
       next,
       'enemy',
-      `${enemyName}「${attackLabel ?? '攻击'}」被 ${IDOL_MAP[target.id].name} 灵巧闪避！`,
+      `${enemyName}「${attackLabel ?? '攻击'}」被 ${IDOL_MAP[target.id].name} 灵巧闪避${overflowStacks > 0 ? `（溢出灵巧反击增伤 +${overflowStacks * 35}%）` : ''}！`,
       '#4cb5ff',
     );
 
@@ -3242,7 +3322,7 @@ function hitSingleActiveIdol(
     if (sourceEnemyUid && next.status === 'ongoing') {
       const srcIdx = next.enemies.findIndex((e) => e.uid === sourceEnemyUid && e.hp > 0);
       if (srcIdx !== -1) {
-        next = runCoopFollowUp(next, srcIdx, target, 0.55, {
+        next = runCoopFollowUp(next, srcIdx, target, 0.55 * (1 + overflowStacks * 0.35), {
           ignoreArmor: true,
           forceCrit: target.id === 'emily' && target.stars >= 3,
           vfx: 'slash',
@@ -3262,8 +3342,11 @@ function hitSingleActiveIdol(
   const kotohaReduce = benchIds.includes('kotoha') ? 0.88 : 1.0;
   const defReduce = Math.min(0.35, target.def * 0.012);
   const dmgAfterDef = Math.max(2, Math.round(rawPower * kotohaReduce * (1 - defReduce)));
-  const shieldAbsorb = Math.min(target.shield, dmgAfterDef);
-  const hpLoss = dmgAfterDef - shieldAbsorb;
+  const pierceDmg =
+    shieldPierceRatio > 0 && target.shield > 0 ? Math.round(dmgAfterDef * shieldPierceRatio) : 0;
+  const blockableDmg = dmgAfterDef - pierceDmg;
+  const shieldAbsorb = Math.min(target.shield, blockableDmg);
+  const hpLoss = pierceDmg + (blockableDmg - shieldAbsorb);
   const nextHp = Math.max(0, target.hp - hpLoss);
 
   let active = state.active.map((a, idx) =>
@@ -3286,10 +3369,11 @@ function hitSingleActiveIdol(
   );
 
   const shieldMsg = shieldAbsorb > 0 ? `（护盾抵挡 ${shieldAbsorb}）` : '';
+  const pierceMsg = pierceDmg > 0 ? `（穿盾 ${pierceDmg}）` : '';
   next = pushLog(
     next,
     'enemy',
-    `${enemyName}「${attackLabel ?? '攻击'}」→ ${IDOL_MAP[target.id].name} -${hpLoss} HP${shieldMsg}`,
+    `${enemyName}「${attackLabel ?? '攻击'}」→ ${IDOL_MAP[target.id].name} -${hpLoss} HP${shieldMsg}${pierceMsg}`,
     '#ff6b8b',
   );
 
@@ -3324,6 +3408,45 @@ function hitSingleActiveIdol(
   return next;
 }
 
+function hitActiveParty(
+  state: BattleState,
+  rawPower: number,
+  hits: number,
+  sourceEnemyUid: string,
+  attackLabel: string,
+  shieldPierceRatio = 0,
+): BattleState {
+  let next = state;
+  for (let h = 0; h < hits && next.status === 'ongoing'; h += 1) {
+    for (let ai = 0; ai < next.active.length && next.status === 'ongoing'; ai += 1) {
+      if (!next.active[ai].ko) {
+        next = hitSingleActiveIdol(next, ai, rawPower, sourceEnemyUid, attackLabel, shieldPierceRatio);
+      }
+    }
+    if (next.active.every((a) => a.ko) && next.bench.every((b) => b.ko)) {
+      return { ...next, status: 'defeat' };
+    }
+  }
+  return next;
+}
+
+function hitFrontline(
+  state: BattleState,
+  rawPower: number,
+  hits: number,
+  sourceEnemyUid: string,
+  attackLabel: string,
+  shieldPierceRatio = 0,
+): BattleState {
+  let next = state;
+  for (let h = 0; h < hits && next.status === 'ongoing'; h += 1) {
+    const frontIdx = next.active.findIndex((a) => !a.ko);
+    if (frontIdx === -1) break;
+    next = hitSingleActiveIdol(next, frontIdx, rawPower, sourceEnemyUid, attackLabel, shieldPierceRatio);
+  }
+  return next;
+}
+
 /**
  * Executes a single enemy's turn step sequentially (enables animated enemy turn playback in UI).
  */
@@ -3337,10 +3460,13 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
 
   let next: BattleState = { ...state };
   const cfg = ENEMY_MAP[enemy.configId];
-  const weakMult = enemy.weakTurns > 0 ? 0.72 : 1.0;
-  const prankMult = state.relicIds.includes('twins_prank_spring') ? 1.18 : 1.0;
-  const phaseMult = enemy.tier === 'boss' && enemy.phase >= 2 ? 1.2 : 1.0;
+  const dmgScale =
+    (enemy.weakTurns > 0 ? 0.72 : 1.0) *
+    (state.relicIds.includes('twins_prank_spring') ? 1.18 : 1.0) *
+    (enemy.tier === 'boss' && enemy.phase >= 2 ? 1.2 : 1.0);
   const intent = enemy.currentIntent;
+  const hits = intent.hits ?? 1;
+  const pierce = intent.shieldPierceRatio ?? 0;
 
   // Emit overhead enemy battle line
   const quote = cfg.battleLines[(next.turn + enemyIdx) % cfg.battleLines.length];
@@ -3353,8 +3479,6 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
     });
   }
 
-  const livingIndices = next.active.map((a, i) => (a.ko ? -1 : i)).filter((i) => i !== -1);
-
   if (intent.type === 'stunned') {
     next = pushEvent(next, {
       kind: 'status',
@@ -3365,45 +3489,38 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
     });
     next = pushLog(next, 'enemy', `${enemy.name} 处于失衡破防状态，本回合无法行动！`, '#ffe15a');
   } else if (intent.type === 'charged_ult' && enemy.configId === 'boss_million_phantom' && enemy.phase >= 3) {
-    const power = Math.round((intent.power ?? enemy.atk * 1.8) * 0.72 * weakMult * prankMult * phaseMult);
+    const power = Math.round((intent.power ?? enemy.atk * 1.8) * 0.72 * dmgScale);
     next = pushEvent(next, {
       kind: 'status',
       vfx: 'enemy_aoe',
       sourceEnemyUid: enemy.uid,
-      text: '终焉全体毁灭波！',
+      text: hits > 1 ? `终焉全体毁灭波 ×${hits}！` : '终焉全体毁灭波！',
       color: '#ff4d7d',
     });
-    for (let ai = 0; ai < next.active.length; ai += 1) {
-      if (!next.active[ai].ko && next.status === 'ongoing') {
-        next = hitSingleActiveIdol(next, ai, power, enemy.uid, intent.label);
-      }
-    }
+    next = hitActiveParty(next, power, hits, enemy.uid, intent.label, pierce);
   } else if (intent.type === 'attack' || intent.type === 'charged_ult' || intent.type === 'debuff') {
-    if (livingIndices.length > 0) {
-      const frontlineIdx = livingIndices[0];
-      const power = Math.round((intent.power ?? enemy.atk) * weakMult * prankMult * phaseMult);
-      next = hitSingleActiveIdol(next, frontlineIdx, power, enemy.uid, intent.label);
-    }
+    next = hitFrontline(next, Math.round((intent.power ?? enemy.atk) * dmgScale), hits, enemy.uid, intent.label, pierce);
   } else if (intent.type === 'backline_attack') {
-    if (livingIndices.length > 0) {
-      const backlineIdx = livingIndices[livingIndices.length - 1];
-      const power = Math.round((intent.power ?? enemy.atk) * weakMult * prankMult * phaseMult);
-      next = hitSingleActiveIdol(next, backlineIdx, power, enemy.uid, intent.label);
+    const liveIndices = next.active.map((a, i) => (a.ko ? -1 : i)).filter((i) => i !== -1);
+    if (liveIndices.length > 0) {
+      next = hitSingleActiveIdol(
+        next,
+        liveIndices[liveIndices.length - 1],
+        Math.round((intent.power ?? enemy.atk) * dmgScale),
+        enemy.uid,
+        intent.label,
+      );
     }
   } else if (intent.type === 'aoe_attack') {
-    const power = Math.round((intent.power ?? enemy.atk * 0.7) * weakMult * prankMult * phaseMult);
+    const power = Math.round((intent.power ?? enemy.atk * 0.7) * dmgScale);
     next = pushEvent(next, {
       kind: 'status',
       vfx: 'enemy_aoe',
       sourceEnemyUid: enemy.uid,
-      text: intent.label,
+      text: hits > 1 ? `${intent.label} ×${hits}` : intent.label,
       color: '#ff4d7d',
     });
-    for (let ai = 0; ai < next.active.length; ai += 1) {
-      if (!next.active[ai].ko && next.status === 'ongoing') {
-        next = hitSingleActiveIdol(next, ai, power, enemy.uid, intent.label);
-      }
-    }
+    next = hitActiveParty(next, power, hits, enemy.uid, intent.label, pierce);
   } else if (intent.type === 'armor') {
     const armGain = intent.armor ?? 22;
     next = {
@@ -3418,27 +3535,29 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
       color: '#8cc8ff',
     });
     next = pushLog(next, 'enemy', `${enemy.name} 发动「${intent.label}」→ 自身获得 +${armGain} 护盾`, '#8cc8ff');
-    if (intent.power && intent.power > 0 && livingIndices.length > 0 && next.status === 'ongoing') {
-      const pwr = Math.round(intent.power * weakMult * prankMult * phaseMult);
-      next = hitSingleActiveIdol(next, livingIndices[0], pwr, enemy.uid, intent.label);
+    if (intent.power && intent.power > 0 && next.status === 'ongoing') {
+      next = hitFrontline(next, Math.round(intent.power * dmgScale), hits, enemy.uid, intent.label, pierce);
     }
   } else if (intent.type === 'charge') {
-    const chargeBarrier = Math.max(18, Math.round(enemy.maxHp * 0.06));
-    next = {
-      ...next,
-      enemies: next.enemies.map((e, i) => (i === enemyIdx ? { ...e, armor: e.armor + chargeBarrier } : e)),
-    };
+    const chargeBarrier =
+      enemy.interruptCount >= 1 ? 0 : Math.max(18, Math.round(enemy.maxHp * 0.06));
+    if (chargeBarrier > 0) {
+      next = {
+        ...next,
+        enemies: next.enemies.map((e, i) => (i === enemyIdx ? { ...e, armor: e.armor + chargeBarrier } : e)),
+      };
+    }
     next = pushEvent(next, {
       kind: 'status',
       vfx: 'buff',
       sourceEnemyUid: enemy.uid,
-      text: `蓄力大招 (+${chargeBarrier}盾)`,
+      text: chargeBarrier > 0 ? `蓄力大招 (+${chargeBarrier}盾)` : '蓄力大招！',
       color: '#ffe15a',
     });
     next = pushLog(
       next,
       'enemy',
-      `${enemy.name} 进入蓄力，获得 +${chargeBarrier} 护盾`,
+      chargeBarrier > 0 ? `${enemy.name} 进入蓄力，获得 +${chargeBarrier} 护盾` : `${enemy.name} 完成终极蓄力！`,
       '#ffe15a',
     );
     if (
@@ -3451,15 +3570,11 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
       next = pushLog(next, 'enemy', `${enemy.name} 蓄力威压向共鸣轨注入了 1 枚「杂音格」！`, '#ff5c7c');
     }
   } else if (intent.type === 'noise_jam') {
-    const power = Math.round((intent.power ?? enemy.atk * 0.75) * weakMult * prankMult * phaseMult);
+    const power = Math.round((intent.power ?? enemy.atk * 0.75) * dmgScale);
     if (enemy.configId === 'boss_million_phantom' && enemy.phase >= 2) {
-      for (let ai = 0; ai < next.active.length; ai += 1) {
-        if (!next.active[ai].ko && next.status === 'ongoing') {
-          next = hitSingleActiveIdol(next, ai, Math.round(power * 0.65), enemy.uid, intent.label);
-        }
-      }
-    } else if (livingIndices.length > 0) {
-      next = hitSingleActiveIdol(next, livingIndices[0], power, enemy.uid, intent.label);
+      next = hitActiveParty(next, Math.round(power * 0.65), 1, enemy.uid, intent.label, pierce);
+    } else {
+      next = hitFrontline(next, power, 1, enemy.uid, intent.label, pierce);
     }
     if (next.resonanceTrack.length < 3) {
       next = { ...next, resonanceTrack: [...next.resonanceTrack, 'jam'] };
@@ -3468,6 +3583,10 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
   }
 
   const nextIdx = (enemy.intentIndex + 1) % cfg.intents.length;
+  const earlyChargeBarrier =
+    cfg.intents[nextIdx].type === 'charge' && enemy.interruptCount >= 1
+      ? Math.max(18, Math.round(enemy.maxHp * 0.06))
+      : 0;
   next = {
     ...next,
     enemies: next.enemies.map((e, i) =>
@@ -3476,12 +3595,22 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
             ...e,
             intentIndex: nextIdx,
             currentIntent: scaleEnemyIntent(cfg.intents[nextIdx], enemy.configId, next.difficulty),
+            armor: e.armor + earlyChargeBarrier,
+            chargeInterruptHits: 0,
             vulnerableTurns: Math.max(0, e.vulnerableTurns - 1),
             weakTurns: Math.max(0, e.weakTurns - 1),
           }
         : e,
     ),
   };
+  if (earlyChargeBarrier > 0) {
+    next = pushLog(
+      next,
+      'enemy',
+      `${enemy.name} 蓄力护盾提前展开 (+${earlyChargeBarrier} 盾)，打断抗性生效！`,
+      '#ffe15a',
+    );
+  }
 
   if (next.active.every((a) => a.ko) && next.bench.every((b) => b.ko)) {
     return { ...next, status: 'defeat' };
@@ -3507,17 +3636,14 @@ export function beginNextPlayerTurn(state: BattleState): BattleState {
     workingState = healSingleIdol(workingState, 'lowest', 0.08, 'tomoka', 0, 1);
   }
 
-  const keepFullShield = workingState.relicIds.includes('tomoka_sky_fan');
-  const hasOphiuchus = workingState.activeUnitIds.includes('ophiuchus');
-  const shieldKeepRatio = Math.min(
-    0.8,
-    (hasOphiuchus ? 0.58 : 0.5) + (benchIds.includes('miya') ? 0.35 : 0),
-  );
+  const shieldKeepRatio = workingState.relicIds.includes('tomoka_sky_fan')
+    ? 0.8
+    : Math.min(0.8, (workingState.activeUnitIds.includes('ophiuchus') ? 0.58 : 0.5) + (benchIds.includes('miya') ? 0.35 : 0));
 
   const active = workingState.active.map((a, idx) => {
     if (a.ko) return a;
     const udonBonus = benchIds.includes('shizuka') && IDOL_MAP[a.id].specialty === 'vocal' ? 10 : 0;
-    const decayedShield = keepFullShield ? a.shield : Math.floor(a.shield * shieldKeepRatio);
+    const decayedShield = Math.floor(a.shield * shieldKeepRatio);
     const hairpinShield = idx === 0 && workingState.relicIds.includes('mirai_hairpin') ? 14 : 0;
     const kotohaShield = idx === 0 && benchIds.includes('kotoha') ? 16 : 0;
     const nextTempTurns = Math.max(0, a.tempAtkBuffTurns - 1);

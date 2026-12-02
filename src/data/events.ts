@@ -147,8 +147,8 @@ export const THEATER_EVENTS: TheaterEventConfig[] = [
         id: 'sign_contract',
         label: '签下加急商业契约！',
         hasRisk: true,
-        effectSummary: '获得双刃遗物「高木社长的加急契约」：工坊7折，开局全员耗血12%。',
-        outcomeSummary: '契约成立！之后美咲工坊享 7 折，代价是开局耗血 12%。',
+        effectSummary: '获得双刃遗物「高木社长的加急契约」：工坊7折，开局全员耗血10%。',
+        outcomeSummary: '契约成立！之后美咲工坊享 7 折，代价是开局耗血 10%。',
         effectKey: 'cursed_rush_contract_relic',
       },
       {

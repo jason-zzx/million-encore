@@ -622,10 +622,13 @@ export function App() {
     const ownedSet = new Set(Object.keys(currentRun.roster) as IdolId[]);
     const pool = eligible.map((id) => {
       if (ownedSet.has(id)) return { id, weight: 0.35 };
-      const advancesUnit = UNIT_SYNERGIES.some(
-        (u) => u.members.includes(id) && u.members.some((m) => ownedSet.has(m)),
-      );
-      return { id, weight: advancesUnit ? 1.55 : 1.0 };
+      const bestWeight = UNIT_SYNERGIES.reduce((best, u) => {
+        if (!u.members.includes(id)) return best;
+        const n = u.members.filter((m) => ownedSet.has(m)).length;
+        const w = n === 0 ? 1.0 : u.members.length === 5 && n === 4 ? 2.2 : n >= 2 ? 1.8 : 1.55;
+        return Math.max(best, w);
+      }, 1.0);
+      return { id, weight: bestWeight };
     });
 
     const picked: IdolId[] = [];
@@ -1068,6 +1071,12 @@ export function App() {
     });
   };
 
+  const handleBattleDefeat = (resolvedBattle: BattleState) => {
+    setBattlePhase('victory_wait');
+    setBattleBanner('全员体力耗尽…');
+    schedule(() => finalizeDefeat(resolvedBattle), Math.round(1050 / speed));
+  };
+
   const finalizeDefeat = (resolvedBattle: BattleState) => {
     const currentRun = runRef.current;
     if (!currentRun) return;
@@ -1119,15 +1128,20 @@ export function App() {
       const waitMs = Math.round((1300 + maxGroup * 620) / speed);
       handleBattleVictory(nextBattle, waitMs);
     } else if (nextBattle.status === 'defeat') {
-      setBattlePhase('victory_wait');
-      setBattleBanner('全员体力耗尽…');
-      schedule(() => finalizeDefeat(nextBattle), Math.round(1050 / speed));
+      handleBattleDefeat(nextBattle);
     }
   };
 
   // Solo spotlight Cut-in for Million Mix 50% Encore Personal Burst
   const triggerChoreographedPersonalBurst = (idolId: IdolId) => {
-    if (!battle || battlePhase !== 'player' || battle.encoreGauge < 50) return;
+    if (
+      !battle ||
+      battlePhase !== 'player' ||
+      battle.encoreGauge < 50 ||
+      battle.turnFlags[`burst_${idolId}`]
+    ) {
+      return;
+    }
     const cfg = IDOL_MAP[idolId];
     clearScheduledTimers();
     setReorderMode(false);
@@ -1149,6 +1163,8 @@ export function App() {
       setBattle(afterBurst);
       if (afterBurst.status === 'victory') {
         handleBattleVictory(afterBurst, Math.round(1350 / speed));
+      } else if (afterBurst.status === 'defeat') {
+        handleBattleDefeat(afterBurst);
       } else {
         setBattlePhase('player');
       }
@@ -1197,6 +1213,8 @@ export function App() {
       setBattle(afterUlt);
       if (afterUlt.status === 'victory') {
         handleBattleVictory(afterUlt, Math.round(1450 / speed));
+      } else if (afterUlt.status === 'defeat') {
+        handleBattleDefeat(afterUlt);
       } else {
         setBattlePhase('player');
       }
@@ -1287,9 +1305,7 @@ export function App() {
       } else if (afterStep.status === 'defeat') {
         clearScheduledTimers();
         setStageAlertCutIn(null);
-        setBattlePhase('victory_wait');
-        setBattleBanner('全员体力耗尽…');
-        schedule(() => finalizeDefeat(afterStep), Math.round(1050 / speed));
+        handleBattleDefeat(afterStep);
       } else {
         schedule(() => runStep(pos + 1), extraPauseMs);
       }
@@ -2360,7 +2376,11 @@ export function App() {
                         )}
                         {battleIdol.evadeCharges > 0 && (
                           <span className="pixel-tag" style={{ borderColor: '#93c5fd', color: '#93c5fd' }}>
-                            <KeywordTrigger keyword="灵巧" className="kw-trigger">💨 灵巧 ×{battleIdol.evadeCharges}</KeywordTrigger>
+                            <KeywordTrigger keyword="灵巧" className="kw-trigger">
+                              {battleIdol.evadeBonusStacks > 0
+                                ? `💨 灵巧 (+${battleIdol.evadeBonusStacks * 35}%反)`
+                                : '💨 灵巧'}
+                            </KeywordTrigger>
                           </span>
                         )}
                         {(battleIdol.nextCritGuaranteed || battle.partyNextCrit) && (
@@ -2551,14 +2571,17 @@ export function App() {
                 <button
                   type="button"
                   className={`pixel-btn ult-chip-btn ${
-                    battle.encoreGauge >= 50 && !battleIdol.ko && battlePhase === 'player'
+                    battle.encoreGauge >= 50 &&
+                    !battleIdol.ko &&
+                    !battle.turnFlags[`burst_${battleIdol.id}`] &&
+                    battlePhase === 'player'
                       ? 'ult-ready'
                       : ''
                   }`}
                   style={{ borderColor: CAMP_HEX[IDOL_MAP[battleIdol.id].camp] }}
                   onClick={() => setBurstModalOpen(true)}
                 >
-                  ⚡ 个人爆发
+                  {battle.turnFlags[`burst_${battleIdol.id}`] ? '✓ 爆发已用' : '⚡ 个人爆发'}
                 </button>
               )}
             </div>
@@ -2601,7 +2624,11 @@ export function App() {
                 )}
                 {battleIdol.evadeCharges > 0 && (
                   <span className="mobile-status-chip" style={{ borderColor: '#93c5fd', color: '#93c5fd' }}>
-                    <KeywordTrigger keyword="灵巧" className="kw-trigger">💨 灵巧×{battleIdol.evadeCharges}</KeywordTrigger>
+                    <KeywordTrigger keyword="灵巧" className="kw-trigger">
+                      {battleIdol.evadeBonusStacks > 0
+                        ? `💨 灵巧+${battleIdol.evadeBonusStacks}`
+                        : '💨 灵巧'}
+                    </KeywordTrigger>
                   </span>
                 )}
                 {(battleIdol.nextCritGuaranteed || battle.partyNextCrit) && (
@@ -4362,6 +4389,7 @@ export function App() {
           idol={battleIdol}
           encoreGauge={battle.encoreGauge}
           canCast={battlePhase === 'player' && battle.status === 'ongoing'}
+          usedThisTurn={Boolean(battle.turnFlags[`burst_${battleIdol.id}`])}
           onCast={() => triggerChoreographedPersonalBurst(battleIdol.id)}
           onClose={() => setBurstModalOpen(false)}
         />

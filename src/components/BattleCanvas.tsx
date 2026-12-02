@@ -920,7 +920,12 @@ export function BattleCanvas({
         if (idol.marks > 0) badges.push({ text: `✿${idol.marks}/6`, color: '#c4b5fd' });
         if (idol.nextCritGuaranteed || st.battle.partyNextCrit)
           badges.push({ text: '🎯暴', color: '#ff8ad4' });
-        if (idol.evadeCharges > 0) badges.push({ text: `💨${idol.evadeCharges}`, color: '#93c5fd' });
+        if (idol.evadeCharges > 0) {
+          badges.push({
+            text: idol.evadeBonusStacks > 0 ? `💨+${idol.evadeBonusStacks}` : '💨1',
+            color: '#93c5fd',
+          });
+        }
         const totalAtkBuff = idol.atkBuffPct + idol.tempAtkBuffPct;
         if (totalAtkBuff > 0) badges.push({ text: `▲+${totalAtkBuff}%`, color: '#ffe15a' });
         if (idol.shield > 0) badges.push({ text: `🛡${idol.shield}`, color: '#6be0ff' });
@@ -1074,38 +1079,49 @@ export function BattleCanvas({
         const dmgMult = weakMult * prankMult * phaseMult;
         const basePwr = intent.power ?? enemy.atk;
         const pwr = Math.round(basePwr * dmgMult);
+        const modSuffix =
+          ((intent.hits ?? 1) > 1 ? `×${intent.hits}` : '') +
+          (intent.shieldPierceRatio ? ' 穿盾' : '');
+        const resistSuffix =
+          isDanger && enemy.interruptCount >= 1 && enemy.armor > 0
+            ? enemy.chargeInterruptHits >= 1
+              ? ' [抗1/2]'
+              : ' [抗]'
+            : '';
         let intentText = '';
-        if (intent.type === 'attack') intentText = `⚔ 前卫 ${pwr} · ${intent.label}`;
-        else if (intent.type === 'backline_attack') intentText = `🏹 后排 ${pwr}`;
-        else if (intent.type === 'aoe_attack') intentText = `💥 全体 ${pwr} · ${intent.label}`;
+        if (intent.type === 'attack') intentText = `⚔ 前卫 ${pwr}${modSuffix} · ${intent.label}`;
+        else if (intent.type === 'backline_attack') intentText = `🏹 后排 ${pwr}${modSuffix}`;
+        else if (intent.type === 'aoe_attack') intentText = `💥 全体 ${pwr}${modSuffix} · ${intent.label}`;
         else if (intent.type === 'armor') {
           const atkPart =
             intent.power && intent.power > 0
-              ? ` ⚔${Math.round(intent.power * dmgMult)}`
+              ? ` ⚔${Math.round(intent.power * dmgMult)}${modSuffix}`
               : '';
           intentText = `🛡 +${intent.armor ?? 22}${atkPart} · ${intent.label}`;
         } else if (intent.type === 'charge') {
-          const chargeBarrier = Math.max(18, Math.round(enemy.maxHp * 0.06));
-          intentText = `⚡ 蓄力 +${chargeBarrier}盾`;
+          intentText =
+            enemy.interruptCount >= 1
+              ? `⚡ 蓄力${resistSuffix}`
+              : `⚡ 蓄力 +${Math.max(18, Math.round(enemy.maxHp * 0.06))}盾`;
         } else if (intent.type === 'charged_ult') {
           if (enemy.configId === 'boss_million_phantom' && enemy.phase >= 3) {
             const pwrAll = Math.round((intent.power ?? enemy.atk * 1.8) * 0.72 * dmgMult);
-            intentText = `⚠ 全体必杀 ${pwrAll}`;
+            intentText = `⚠ 全体必杀 ${pwrAll}${modSuffix}${resistSuffix}`;
           } else {
-            intentText = `⚠ 必杀 ${pwr} · ${intent.label}`;
+            intentText = `⚠ 必杀 ${pwr}${modSuffix}${resistSuffix} · ${intent.label}`;
           }
         } else if (intent.type === 'noise_jam') {
           if (enemy.configId === 'boss_million_phantom' && enemy.phase >= 2) {
             const baseNoisePwr = Math.round((intent.power ?? enemy.atk * 0.75) * dmgMult);
-            intentText = `♪ 全体杂音 ${Math.round(baseNoisePwr * 0.65)}`;
+            intentText = `♪ 全体杂音 ${Math.round(baseNoisePwr * 0.65)}${modSuffix}`;
           } else {
             const singleNoisePwr = Math.round((intent.power ?? enemy.atk * 0.75) * dmgMult);
-            intentText = `♪ 杂音 ${singleNoisePwr}`;
+            intentText = `♪ 杂音 ${singleNoisePwr}${modSuffix}`;
           }
         } else if (intent.type === 'stunned') {
           intentText = '✦ 失衡跳过';
         } else {
-          intentText = `⬇ 前卫 ${pwr} · ${intent.label}`;
+          intentText = `⬇ 前卫 ${pwr}${modSuffix} · ${intent.label}`;
         }
 
         ctx.font = 'bold 10px sans-serif';

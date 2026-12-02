@@ -206,9 +206,9 @@ export const ENEMIES: EnemyConfig[] = [
     isRescueRole: true,
     rescueDialogue: '松田亚利沙：「むふふ…不对！刚才入戏太深，差点忘了要帮大家拍应援照…亚利沙深刻反省中！前面就是魔王殿了！」',
     intents: [
-      { type: 'aoe_attack', label: '四天王威压', power: 112 },
+      { type: 'aoe_attack', label: '四天王威压', power: 112, shieldPierceRatio: 0.25 },
       { type: 'charge', label: '魔力共鸣蓄势…' },
-      { type: 'charged_ult', label: '极暗天雷裁决！', power: 276 },
+      { type: 'charged_ult', label: '极暗天雷裁决！', power: 138, hits: 2 },
     ],
   },
   {
@@ -226,10 +226,10 @@ export const ENEMIES: EnemyConfig[] = [
     isRescueRole: true,
     rescueDialogue: '天空桥朋花：「うふふ♪ 本魔王居然败给了子豚ちゃん们的协奏呢～真是场无可挑剔的精彩演出，制作人♪」',
     intents: [
-      { type: 'aoe_attack', label: '魔王黑翼冲击', power: 121 },
-      { type: 'armor', label: '暗影王座裁决', armor: 122, power: 135 },
+      { type: 'aoe_attack', label: '魔王黑翼冲击', power: 61, hits: 2 },
+      { type: 'armor', label: '暗影王座裁决', armor: 122, power: 135, shieldPierceRatio: 0.25 },
       { type: 'charge', label: '终幕暗黑咏唱…' },
-      { type: 'charged_ult', label: '天空魔王绝望终曲！', power: 316 },
+      { type: 'charged_ult', label: '天空魔王绝望终曲！', power: 316, shieldPierceRatio: 0.3 },
     ],
   },
 
@@ -283,8 +283,8 @@ export const ENEMIES: EnemyConfig[] = [
     battleLines: ['Mk-II 出击！全宇宙都是茜酱的！', '能量 300% 充能完毕！', '接招吧——茜酱洪流！'],
     intents: [
       { type: 'charge', label: '全人类玩偶化充能…' },
-      { type: 'charged_ult', label: '茜酱玩偶洪流！', power: 310 },
-      { type: 'aoe_attack', label: '魔性回旋冲撞', power: 128 },
+      { type: 'charged_ult', label: '茜酱玩偶洪流！', power: 155, hits: 2, shieldPierceRatio: 0.25 },
+      { type: 'aoe_attack', label: '魔性回旋冲撞', power: 64, hits: 2 },
     ],
   },
   {
@@ -300,10 +300,10 @@ export const ENEMIES: EnemyConfig[] = [
     flavorBio: '吞噬了四大剧本与三色光芒的时空终焉聚合体，只有跨越所有世界观、将全部伙伴的力量合而为一才能将其击败。',
     battleLines: ['一切剧目，终将归于虚无的寂静！', '三色星幕，化作阻挡你们的高墙！', '这就是终焉的舞台——接得住吗！'],
     intents: [
-      { type: 'noise_jam', label: '时空杂音侵蚀', power: 142 },
-      { type: 'armor', label: '三色星幕镇压', armor: 158, power: 135 },
+      { type: 'noise_jam', label: '时空杂音侵蚀', power: 142, shieldPierceRatio: 0.25 },
+      { type: 'armor', label: '三色星幕镇压', armor: 158, power: 68, hits: 2 },
       { type: 'charge', label: '终焉剧目大合奏蓄力…' },
-      { type: 'charged_ult', label: 'MILLION PHANTOM FINALE！', power: 352 },
+      { type: 'charged_ult', label: 'MILLION PHANTOM FINALE！', power: 176, hits: 2, shieldPierceRatio: 0.3 },
     ],
   },
 ];

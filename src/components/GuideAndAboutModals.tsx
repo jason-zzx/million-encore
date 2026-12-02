@@ -299,7 +299,7 @@ export function GameplayGuideModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <p>
                   三连同色音符侧重输出、回能或护盾等专项强化；集齐 <strong>Vo + Da + Vi</strong>{' '}
-                  三色协奏可<strong>强行打断敌方蓄力大招</strong>（若轨道混入敌方杂音格则本轮共鸣失效）。
+                  三色协奏可<strong>强行打断敌方蓄力大招</strong>（若轨道混入敌方杂音格则本轮共鸣失效；每场战斗打断 1 次后，后续蓄力需击破护盾或打断 2 次方可晕眩）。
                 </p>
               </div>
             </>
@@ -324,7 +324,7 @@ export function GameplayGuideModal({ onClose }: { onClose: () => void }) {
                 </div>
                 <p>
                   通关普通模式解锁 <strong>Million Mix</strong> 难度后，Encore 槽达到{' '}
-                  <strong>50%</strong> 即可消耗半管能量，提前释放当前偶像专属的个人爆发技。
+                  <strong>50%</strong> 即可消耗半管能量，提前释放当前偶像专属的个人爆发技（每名偶像每回合限 1 次）。
                 </p>
               </div>
               <div className="guide-item-card">

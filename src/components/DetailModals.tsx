@@ -542,7 +542,9 @@ export function EnemyDetailModal({
                         : it.type === 'charged_ult'
                           ? '【蓄力必杀】'
                           : ''}
-                {it.power ? `（威力 ${it.power}）` : ''}
+                {it.power
+                  ? `（威力 ${it.power}${(it.hits ?? 1) > 1 ? ` ×${it.hits}` : ''}${it.shieldPierceRatio ? ` · 穿盾 ${Math.round(it.shieldPierceRatio * 100)}%` : ''}）`
+                  : ''}
                 {it.armor ? `（护盾 +${it.armor}）` : ''}
               </div>
             ))}
@@ -738,7 +740,7 @@ export function ResonanceGuideModal({ onClose }: { onClose: () => void }) {
             </div>
             <div className="detail-skill-card" style={{ borderColor: '#4cb5ff' }}>
               <strong style={{ color: '#4cb5ff' }}>Da × 3 · 疾风连舞</strong>
-              <div><KeywordText text="每回合首次触发 +2 AP（同回合后续 +1 AP），前卫获得 1 层灵巧（可叠加）。" /></div>
+              <div><KeywordText text="每回合首次触发 +2 AP（同回合后续 +1 AP），前卫获得 1 层灵巧（溢出转为反击增伤）。" /></div>
             </div>
             <div className="detail-skill-card" style={{ borderColor: '#ffd84d' }}>
               <strong style={{ color: 'var(--accent-gold-ink)' }}>Vi × 3 · 星光耀斑</strong>
@@ -953,7 +955,11 @@ export function BattleInfoModal({
                 )}
                 {idol.evadeCharges > 0 && (
                   <span className="pixel-tag spec-dance">
-                    <KeywordTrigger keyword="灵巧" className="kw-trigger">灵巧 ×{idol.evadeCharges}</KeywordTrigger>
+                    <KeywordTrigger keyword="灵巧" className="kw-trigger">
+                      {idol.evadeBonusStacks > 0
+                        ? `灵巧 (+${idol.evadeBonusStacks * 35}%反)`
+                        : '灵巧'}
+                    </KeywordTrigger>
                   </span>
                 )}
                 {(idol.nextCritGuaranteed || battle.partyNextCrit) && (
@@ -1085,17 +1091,19 @@ export function PersonalBurstModal({
   idol,
   encoreGauge,
   canCast,
+  usedThisTurn = false,
   onCast,
   onClose,
 }: {
   idol: BattleIdolState;
   encoreGauge: number;
   canCast: boolean;
+  usedThisTurn?: boolean;
   onCast: () => void;
   onClose: () => void;
 }) {
   const cfg = IDOL_MAP[idol.id];
-  const ready = canCast && encoreGauge >= 50 && !idol.ko;
+  const ready = canCast && encoreGauge >= 50 && !idol.ko && !usedThisTurn;
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel pixel-box" style={{ maxWidth: 460 }} onClick={(e) => e.stopPropagation()}>
@@ -1119,7 +1127,7 @@ export function PersonalBurstModal({
           />
           <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
             <span className="pixel-tag tag-gold" style={{ alignSelf: 'flex-start' }}>
-              消耗 50% Encore（当前 {encoreGauge}%）
+              消耗 50% Encore（当前 {encoreGauge}% · 每名偶像每回合限 1 次）
             </span>
             <p style={{ margin: 0, lineHeight: 1.5 }}><KeywordText text={cfg.mmBurstSkill.summary} /></p>
           </div>
@@ -1133,7 +1141,7 @@ export function PersonalBurstModal({
             onClose();
           }}
         >
-          {ready ? '立即发动' : idol.ko ? '角色已倒下' : 'Encore 不足 50%'}
+          {ready ? '立即发动' : idol.ko ? '角色已倒下' : usedThisTurn ? '本回合已发动' : 'Encore 不足 50%'}
         </button>
       </div>
     </div>

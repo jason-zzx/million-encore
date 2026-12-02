@@ -32,7 +32,7 @@ export const TACTICAL_CARDS: TacticalCardConfig[] = [
     id: 'guard_formation',
     name: '紧急换防',
     targetMode: 'none',
-    summary: '全队获得 +30 护盾与 1 层灵巧（层数可叠加）。',
+    summary: '全队获得 +30 护盾与 1 层灵巧（溢出转为反击增伤）。',
     effectKey: 'party_shield_and_evade',
     shopPrice: 50,
   },

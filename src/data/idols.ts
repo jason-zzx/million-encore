@@ -165,7 +165,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 1,
       targetType: 'single_enemy',
       powerMult: 1.12,
-      summary: '单体射击，自身获得 1 层灵巧（不叠加）。',
+      summary: '单体射击，自身获得 1 层灵巧。',
     },
     skill2: {
       id: 'nadeshiko_dance',
@@ -303,7 +303,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 1,
       targetType: 'single_enemy',
       powerMult: 1.05,
-      summary: '疾拳突袭，自身获得 1 层灵巧（不叠加）并回复自身 8% 生命。',
+      summary: '疾拳突袭，自身获得 1 层灵巧并回复自身 8% 生命。',
     },
     skill2: {
       id: 'renai_roadrunner',
@@ -581,7 +581,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 1,
       targetType: 'single_enemy',
       powerMult: 0.95,
-      summary: '圣言威压单体攻击，施加 2 回合虚弱与 1 回合破甲，血量最低队友回复 10% 生命。',
+      summary: '圣言威压单体攻击，施加 1 回合虚弱与 1 回合破甲，血量最低队友回复 10% 生命。',
     },
     skill2: {
       id: 'torikago_scripture',
@@ -819,7 +819,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 2,
       targetType: 'single_enemy',
       powerMult: 1.55,
-      summary: '单体魔法冲击，每持有 30G 伤害 +10%（上限 +240%）。',
+      summary: '单体魔法冲击，按持有金币与 30% 本局已消费金币增伤（每 30G +10%，上限 +240%）。',
     },
     benchAura: {
       id: 'savvy_budget',
@@ -829,12 +829,12 @@ export const IDOLS: IdolConfig[] = [
     star3Awakening: {
       id: 'konomi_star3',
       name: '黑卡投资大姐头',
-      summary: '本局已消费金币的 50% 计入「dear...」增伤；1 AP 技能额外 +8G。',
+      summary: '「dear...」与「水中キャンディ」计入本局已消费金币的比例提升至 60%。',
     },
     mmBurstSkill: {
       id: 'suichuu_candy',
       name: '水中キャンディ',
-      summary: '按金币池增伤（每 25G +24%，上限 +480%）暴击全体敌人。',
+      summary: '按持有金币与已消费金币折算池增伤（每 25G +24%，上限 +480%）暴击全体敌人。',
     },
     stageBubbles: ['这就是成年人的魔法哦♪', '演出经费和胜利，可都要稳稳拿下！', '小孩子可模仿不来这一招～'],
   },
@@ -857,7 +857,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 1,
       targetType: 'single_enemy',
       powerMult: 1.0,
-      summary: '桑巴连踢，自身获得 1 层灵巧（不叠加），左右相邻队友 2 回合攻击 +15%（可叠至 +75%）。',
+      summary: '桑巴连踢，自身获得 1 层灵巧，左右相邻队友 2 回合攻击 +15%（可叠至 +75%）。',
     },
     skill2: {
       id: 'fantasista_carnival',
@@ -865,7 +865,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 2,
       targetType: 'single_enemy',
       powerMult: 1.7,
-      summary: '二段旋风踢并 +15% Encore；若当前共鸣轨已有 ≥2 种不同音符则返还 +1 AP。',
+      summary: '二段旋风踢并 +15% Encore；若当前共鸣轨已有 ≥2 种不同音符则返还 +1 AP（每回合限 1 次）。',
     },
     benchAura: {
       id: 'warm_embrace',
@@ -903,7 +903,7 @@ export const IDOLS: IdolConfig[] = [
       apCost: 1,
       targetType: 'single_enemy',
       powerMult: 1.0,
-      summary: '幼龙疾跃突袭，削减敌方 20 护盾，自身获得 1 层灵巧（不叠加）并赚取 +10G。',
+      summary: '幼龙疾跃突袭，削减敌方 20 护盾，自身获得 1 层灵巧并赚取 +10G。',
     },
     skill2: {
       id: 'bouncing_smile',

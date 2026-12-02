@@ -235,6 +235,8 @@ export interface EnemyIntentConfig {
   label: string;
   power?: number;
   armor?: number;
+  hits?: number;
+  shieldPierceRatio?: number;
 }
 
 export interface EnemyConfig {
@@ -314,6 +316,7 @@ export interface BattleIdolState {
   tempAtkBuffTurns: number;
   nextCritGuaranteed: boolean;
   evadeCharges: number;
+  evadeBonusStacks: number;
   swappedSkillBoostReady?: boolean;
   elenaSwapBoostReady?: boolean;
   nextSkillCritBonus?: number;
@@ -337,6 +340,8 @@ export interface BattleEnemyState {
   intentIndex: number;
   currentIntent: EnemyIntentConfig;
   phase: 1 | 2 | 3;
+  interruptCount: number;
+  chargeInterruptHits: number;
   halfHpTriggered?: boolean;
   isRescueRole?: boolean;
 }

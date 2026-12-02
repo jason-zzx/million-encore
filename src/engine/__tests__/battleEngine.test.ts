@@ -386,6 +386,8 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(battle.encoreGauge).toBe(50);
     expect(battle.ap).toBe(apBefore + 1);
     expect(battle.enemies[0].hp).toBeLessThan(hpBeforeEmily);
+    // Personal burst is limited to once per idol per turn
+    expect(usePersonalBurst(battle, 'emily').encoreGauge).toBe(50);
 
     // Mizuki: costs 50 Encore, deals damage, adds +22 team shield, +25 fundsSnapshot, +20 Encore
     const shieldBefore = battle.active[0].shield;
@@ -453,15 +455,15 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     bShi = useIdolSkill(bShi, 'shizuka', 2);
     expect(bShi.active[0].swordStacks).toBe(3);
 
-    // tomoka_sky_fan keeps shield across turns and blasts on Vi*3 / party shield
+    // tomoka_sky_fan keeps 80% shield across turns and blasts on Vi*3 (75%) / party shield (50%)
     const fanRun = makeTestRun(['kaori', 'yuriko', 'tsubasa']);
     fanRun.relicIds = ['tomoka_sky_fan'];
     let bFan = createBattleState(fanRun, ['boss_chupacabra']);
     const bossHpBeforeFan = bFan.enemies[0].hp;
-    bFan = useIdolSkill(bFan, 'kaori', 2); // +14 party shield x 3 = 42 -> 36 piercing blast
-    expect(bFan.enemies[0].hp).toBeLessThan(bossHpBeforeFan);
+    bFan = useIdolSkill(bFan, 'kaori', 2); // +14 party shield x 3 = 42 -> 50% (21) piercing blast
+    expect(bossHpBeforeFan - bFan.enemies[0].hp).toBe(21);
     bFan = beginNextPlayerTurn(bFan);
-    expect(bFan.active[0].shield).toBe(14); // No 50% decay!
+    expect(bFan.active[0].shield).toBe(Math.floor(14 * 0.8)); // 80% retention
 
     // theater_lift_platform grants +1 AP & double note on first bench swap
     const liftRun = makeTestRun(['mirai', 'yuriko', 'tsubasa'], ['anna']);
@@ -571,9 +573,9 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     const hanaRun = makeTestRun(['tsumugi', 'emily', 'tomoka']);
     hanaRun.relicIds = ['hanasakuya_fan'];
     let bHana = createBattleState(hanaRun, ['akane_doll']);
-    // Hanasakuya unit starts with Tsumugi 2 marks & Emily 1 evade
+    // Hanasakuya unit starts with Tsumugi 2 marks (Emily no longer gets starting evade)
     expect(bHana.active[0].marks).toBe(2);
-    expect(bHana.active[1].evadeCharges).toBe(1);
+    expect(bHana.active[1].evadeCharges).toBe(0);
     const apPreMark = bHana.ap;
     bHana = useIdolSkill(bHana, 'tsumugi', 2); // -2 AP + 1 AP from fan
     expect(bHana.ap).toBe(apPreMark - 1);
@@ -583,7 +585,7 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     bHana = beginNextPlayerTurn(bHana);
     bHana = {
       ...bHana,
-      active: [bHana.active[1], bHana.active[0], bHana.active[2]], // Emily frontline with 1 evade
+      active: [{ ...bHana.active[1], evadeCharges: 1 }, bHana.active[0], bHana.active[2]],
     };
     bHana = endPlayerTurn(bHana);
     expect(bHana.ap).toBe(bHana.maxAp + 1);
@@ -685,5 +687,196 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     bBg = useIdolSkill(bBg, 'tamaki', 2);
     expect(bBg.burningGirlAtkStacks).toBe(1);
     expect(bBg.active[0].atkBuffPct).toBe(14);
+  });
+
+  it('implements balance overhaul mechanics (ticket, TriStar, Elena/Burst caps, evade overflow, Konomi/contract, interrupt resistance, phantom phases, multi-hit/pierce)', () => {
+    // 1. theater_ticket: unconditional +12% Encore even with 0 units + first 2AP skill per turn +10% Encore
+    const zeroUnitRun = makeTestRun(['mirai', 'kotoha', 'tomoka']); // 0 unit synergies
+    let bTicket = createBattleState(zeroUnitRun, ['boss_chupacabra']);
+    expect(bTicket.encoreGauge).toBe(12);
+    bTicket = useIdolSkill(bTicket, 'mirai', 2); // +14 base +10 ticket = +24 -> 36
+    expect(bTicket.encoreGauge).toBe(36);
+    bTicket = useIdolSkill(bTicket, 'kotoha', 2); // second 2AP same turn gets +14 only -> 50
+    expect(bTicket.encoreGauge).toBe(50);
+
+    // 2. Tomoka 1AP Weak is 1 turn; Sky Fan Vi*3 deals 75% piercing blast
+    const fanViRun = makeTestRun(['momoko', 'iku', 'miya']);
+    fanViRun.relicIds = ['tomoka_sky_fan'];
+    let bViFan = createBattleState(fanViRun, ['boss_chupacabra']);
+    bViFan = useIdolSkill(bViFan, 'momoko', 1); // +16 momoko shield
+    bViFan = useIdolSkill(bViFan, 'miya', 1); // +14 party shield (total active shield = 16+42 = 58 -> 50% blast = 29 dmg)
+    const hpPreVi3 = bViFan.enemies[0].hp;
+    // Complete Vi*3 with momoko 1AP -> +16 momoko shield + 30*3=90 party shield, then 75% blast
+    bViFan = useIdolSkill(bViFan, 'momoko', 1);
+    const totalShieldPostVi3 = bViFan.active.reduce((s, a) => s + a.shield, 0);
+    expect(hpPreVi3 - bViFan.enemies[0].hp).toBeGreaterThanOrEqual(Math.round(totalShieldPostVi3 * 0.75));
+
+    const tomokaRun = makeTestRun(['tomoka', 'mirai', 'kotoha']);
+    let bTomoka = createBattleState(tomokaRun, ['boss_chupacabra']);
+    bTomoka = useIdolSkill(bTomoka, 'tomoka', 1);
+    expect(bTomoka.enemies[0].weakTurns).toBe(1);
+
+    // 3. TriStar Vision passive (+6/+12), Ult (+1 AP), and tristar_baton capped at +60% ATK
+    const triRun = makeTestRun(['kotoha', 'megumi', 'elena']);
+    triRun.relicIds = ['tristar_baton'];
+    let bTri = createBattleState(triRun, ['boss_chupacabra']);
+    for (let k = 0; k < 7; k += 1) {
+      bTri = { ...bTri, resonanceTrack: ['vocal', 'dance', 'visual'] };
+      bTri = resolveResonanceIfFull(bTri);
+    }
+    expect(bTri.tristarBatonAtkStacks).toBe(6);
+    expect(bTri.active[0].atkBuffPct).toBe(60);
+    // Single TriStar Trinity grants +20 base shield + 6*2=12 TriStar shield = +32 shield, and +12 Encore
+    const bTriSingle = createBattleState(triRun, ['boss_chupacabra']);
+    const triResolved = resolveResonanceIfFull({
+      ...bTriSingle,
+      resonanceTrack: ['vocal', 'dance', 'visual'],
+    });
+    expect(triResolved.active[0].shield).toBe(32);
+    expect(triResolved.encoreGauge).toBe(12);
+    const apPreUlt = triResolved.ap;
+    const postTriUlt = useUnitUltimate({ ...triResolved, encoreGauge: 100 }, 'tristar_vision');
+    expect(postTriUlt.ap).toBe(apPreUlt + 1);
+
+    // 4. Elena 2AP refund once per turn
+    const elenaRun = makeTestRun(['elena', 'mirai', 'tsubasa']);
+    let bEl = createBattleState(elenaRun, ['boss_chupacabra']);
+    bEl = { ...bEl, ap: 6, resonanceTrack: ['vocal', 'visual'] };
+    bEl = useIdolSkill(bEl, 'elena', 2); // -2 + 1 = -1 AP -> 5 AP
+    expect(bEl.ap).toBe(5);
+    bEl = { ...bEl, resonanceTrack: ['vocal', 'visual'] };
+    bEl = useIdolSkill(bEl, 'elena', 2); // second cast same turn does not refund -> 3 AP
+    expect(bEl.ap).toBe(3);
+
+    // 5. Evade capped at 1 + overflow amplifies counter damage & resets after trigger
+    const evRun = makeTestRun(['emily', 'mirai', 'kotoha']);
+    evRun.roster.emily.stars = 3; // Emily ★3 counter deterministically crits (eliminates crit RNG)
+    let bEvBase = createBattleState(evRun, ['boss_chupacabra']);
+    bEvBase = useIdolSkill(bEvBase, 'emily', 1); // 1 evade, 0 overflow
+    expect(bEvBase.active[0].evadeCharges).toBe(1);
+    expect(bEvBase.active[0].evadeBonusStacks).toBe(0);
+    const baseEnemyHpPre = bEvBase.enemies[0].hp;
+    const afterBaseHit = executeEnemyStep(bEvBase, 0);
+    const baseCounterDmg = baseEnemyHpPre - afterBaseHit.enemies[0].hp;
+
+    let bEvOver = createBattleState(evRun, ['boss_chupacabra']);
+    bEvOver = useIdolSkill(bEvOver, 'emily', 1); // 1 charge, 0 overflow
+    bEvOver = useIdolSkill(bEvOver, 'emily', 1); // +1 overflow
+    bEvOver = useIdolSkill(bEvOver, 'emily', 1); // +1 skill overflow +1 Da*3 overflow -> capped at 3
+    expect(bEvOver.active[0].evadeCharges).toBe(1);
+    expect(bEvOver.active[0].evadeBonusStacks).toBe(3);
+    const overEnemyHpPre = bEvOver.enemies[0].hp;
+    const afterOverHit = executeEnemyStep(bEvOver, 0);
+    const overCounterDmg = overEnemyHpPre - afterOverHit.enemies[0].hp;
+    expect(afterOverHit.active[0].evadeCharges).toBe(0);
+    expect(afterOverHit.active[0].evadeBonusStacks).toBe(0);
+    expect(overCounterDmg).toBeGreaterThanOrEqual(Math.floor(baseCounterDmg * 2));
+
+    // 6. Konomi 1AP always +12G; dear... uses 30% base / 60% star 3 spentGold; rush contract drains 10% HP
+    const koRun = makeTestRun(['konomi', 'mirai', 'shizuka']);
+    koRun.roster.konomi.stars = 3;
+    koRun.funds = 0;
+    koRun.spentGoldThisRun = 200;
+    koRun.relicIds = ['takagi_rush_contract'];
+    let bKo = createBattleState(koRun, ['boss_chupacabra']);
+    expect(bKo.active[1].hp).toBe(Math.round(bKo.active[1].maxHp * 0.9));
+    bKo = useIdolSkill(bKo, 'konomi', 1);
+    expect(bKo.fundsSnapshot).toBe(12); // ★3 no longer adds +8G bonus
+    const bKoDear1 = createBattleState(
+      { ...koRun, roster: { ...koRun.roster, konomi: { ...koRun.roster.konomi, stars: 1 } } },
+      ['boss_chupacabra'],
+    );
+    const afterDear1 = useIdolSkill({ ...bKoDear1, resonanceTrack: [], partyNextCrit: true }, 'konomi', 2); // 30% of 200 = 60G -> +20%
+    const dear1Dmg =
+      bKoDear1.enemies[0].hp + bKoDear1.enemies[0].armor - (afterDear1.enemies[0].hp + afterDear1.enemies[0].armor);
+    const afterDear3 = useIdolSkill(
+      { ...createBattleState(koRun, ['boss_chupacabra']), resonanceTrack: [], partyNextCrit: true },
+      'konomi',
+      2,
+    ); // 60% of 200 = 120G -> +40% (and higher star3 ATK)
+    const dear3Dmg =
+      bKo.enemies[0].hp + bKo.enemies[0].armor - (afterDear3.enemies[0].hp + afterDear3.enemies[0].armor);
+    expect(dear3Dmg).toBeGreaterThan(dear1Dmg);
+
+    // 7. Interrupt resistance after 1st stun (needs armor === 0 or 2 interrupt hits)
+    const intRun = makeTestRun(['mirai', 'emily', 'yuriko']);
+    let bInt = createBattleState(intRun, ['boss_chupacabra']);
+    // Cycle enemy intent to charge & interrupt once
+    bInt = {
+      ...bInt,
+      enemies: bInt.enemies.map((e) => ({
+        ...e,
+        intentIndex: 2,
+        currentIntent: { type: 'charge', label: '深呼吸蓄力中…' },
+      })),
+    };
+    bInt = useTacticalCard({ ...bInt, resonanceTrack: ['vocal', 'dance'] }, 0);
+    expect(bInt.enemies[0].currentIntent.type).toBe('stunned');
+    expect(bInt.enemies[0].interruptCount).toBe(1);
+    // Advance enemy past stunned -> armor/charge; simulate 2nd charge with armor > 0
+    bInt = {
+      ...bInt,
+      enemies: bInt.enemies.map((e) => ({
+        ...e,
+        armor: 120,
+        intentIndex: 2,
+        currentIntent: { type: 'charge', label: '深呼吸蓄力中…' },
+        chargeInterruptHits: 0,
+      })),
+    };
+    // 1st interrupt hit on 2nd charge resists because armor > 0
+    bInt = resolveResonanceIfFull({ ...bInt, resonanceTrack: ['vocal', 'dance', 'visual'] });
+    expect(bInt.enemies[0].currentIntent.type).toBe('charge');
+    expect(bInt.enemies[0].chargeInterruptHits).toBe(1);
+    // 2nd interrupt hit stuns completely!
+    bInt = resolveResonanceIfFull({ ...bInt, resonanceTrack: ['vocal', 'dance', 'visual'] });
+    expect(bInt.enemies[0].currentIntent.type).toBe('stunned');
+    expect(bInt.enemies[0].interruptCount).toBe(2);
+
+    // 8. boss_million_phantom Phase 2/3 forced 2-hit AoE & defeat detection
+    const mmRun = makeTestRun(['mirai', 'shizuka', 'tsubasa'], [], 'million_mix');
+    mmRun.relicIds = [];
+    let bPh = createBattleState(mmRun, ['boss_million_phantom']);
+    bPh = {
+      ...bPh,
+      enemies: bPh.enemies.map((e) => ({ ...e, hp: Math.floor(e.maxHp * 0.7) + 5, armor: 0 })),
+      partyNextCrit: true,
+    };
+    const hpBeforeP2 = bPh.active[0].hp;
+    bPh = useIdolSkill(bPh, 'mirai', 1); // drops boss below 70% -> triggers Phase 2 forced 2-hit AoE!
+    expect(bPh.enemies[0].phase).toBe(2);
+    expect(bPh.active[0].hp).toBeLessThan(hpBeforeP2);
+
+    // Phase 3 forced 2-hit AoE can defeat a 1-HP team with no bench
+    bPh = {
+      ...bPh,
+      active: bPh.active.map((a) => ({ ...a, hp: 1, shield: 0, evadeCharges: 0 })),
+      enemies: bPh.enemies.map((e) => ({ ...e, hp: Math.floor(e.maxHp * 0.35) + 5, armor: 0 })),
+      partyNextCrit: true,
+    };
+    bPh = useIdolSkill(bPh, 'shizuka', 1);
+    expect(bPh.enemies[0].phase).toBe(3);
+    expect(bPh.status).toBe('defeat');
+
+    // 9. Multi-hit breaks through 1-stack evade; shieldPierceRatio pierces active shield
+    let bPierce = createBattleState(makeTestRun(['emily', 'mirai', 'shizuka']), ['akane_doll_mk2']);
+    bPierce = {
+      ...bPierce,
+      active: bPierce.active.map((a, idx) =>
+        idx === 0 ? { ...a, evadeCharges: 1, shield: 100 } : { ...a, shield: 100 },
+      ),
+      enemies: bPierce.enemies.map((e) => ({
+        ...e,
+        currentIntent: { type: 'aoe_attack', label: '二段穿盾测试', power: 100, hits: 2, shieldPierceRatio: 0.25 },
+      })),
+    };
+    const emilyHpPre = bPierce.active[0].hp;
+    const miraiHpPre = bPierce.active[1].hp;
+    bPierce = executeEnemyStep(bPierce, 0);
+    // Emily dodges 1st hit, takes 2nd hit (with 25% shield pierce -> loses HP despite having 100 shield)
+    expect(bPierce.active[0].evadeCharges).toBe(0);
+    expect(bPierce.active[0].hp).toBeLessThan(emilyHpPre);
+    // Mirai takes 2 hits with 25% shield pierce -> loses HP immediately
+    expect(bPierce.active[1].hp).toBeLessThan(miraiHpPre);
   });
 });
