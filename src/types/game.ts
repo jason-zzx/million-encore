@@ -439,6 +439,7 @@ export interface BattleState {
   partyNextCrit: boolean;
   resonancesThisBattle: number;
   ultimatesThisBattle: number;
+  armorBreaksThisBattle: number;
   status: 'ongoing' | 'victory' | 'defeat';
   events: BattleEvent[];
   combatLogs: BattleLogEntry[];

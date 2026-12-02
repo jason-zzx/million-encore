@@ -3381,6 +3381,7 @@ export function App() {
                 const campColor = CAMP_BORDER_LIGHT[cfg.camp];
                 const existing = run.roster[rid];
                 const isDup = Boolean(existing);
+                const isMaxStar = (existing?.stars ?? 0) >= 3;
                 const nextStar = existing ? Math.min(3, existing.stars + 1) : 1;
                 const cost = Math.round(85 * priceMult);
                 return (
@@ -3409,7 +3410,7 @@ export function App() {
                       type="button"
                       className="pixel-btn pixel-btn-primary"
                       style={{ fontSize: 11, padding: '4px 8px' }}
-                      disabled={run.funds < cost}
+                      disabled={isMaxStar || run.funds < cost}
                       onClick={() => {
                         const next = addIdolToRun(spendGold(run, cost), rid);
                         updateRun({
@@ -3421,7 +3422,7 @@ export function App() {
                         });
                       }}
                     >
-                      {cost}G
+                      {isMaxStar ? '已满星' : `${cost}G`}
                     </button>
                   </div>
                 );
@@ -4188,6 +4189,9 @@ export function App() {
                     funds: run.funds + 20,
                     pendingCardReplace: nextPendingReplace,
                   });
+                  if (battle) {
+                    setBattle({ ...battle, fundsSnapshot: battle.fundsSnapshot + 20 });
+                  }
                 }}
               >
                 保留现有锦囊，折算为 +20G

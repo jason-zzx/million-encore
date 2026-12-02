@@ -1004,4 +1004,258 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(bKill.resonanceTrack).toEqual([]);
     expect(bKill.active[1].hp).toBe(miraiHpBeforeKill);
   });
+
+  it('fixes Julia ★3/D-Zeal & coop retargeting, bench perm-ATK/marks, synergy/relic/shield linkages, and preserves charge interrupt hits', () => {
+    // Item 6: Julia ★3 + D/Zeal preserves nextCritGuaranteed and redirects follow-up if main hit kills target
+    const juliaRun = makeTestRun(['mirai', 'julia', 'shizuka']);
+    juliaRun.roster.julia.stars = 3;
+    let bJul = createBattleState(juliaRun, ['akane_doll', 'boss_chupacabra']);
+    bJul = {
+      ...bJul,
+      enemies: bJul.enemies.map((e, i) => (i === 0 ? { ...e, hp: 1, armor: 0 } : e)),
+    };
+    const bossHpPre = bJul.enemies[1].hp;
+    bJul = useIdolSkill(bJul, 'julia', 2, bJul.enemies[0].uid);
+    expect(bJul.enemies[0].hp).toBe(0);
+    expect(bJul.enemies[1].hp).toBeLessThan(bossHpPre); // both coop and D/Zeal hit surviving enemy
+    expect(bJul.active.find((a) => a.id === 'julia')?.nextCritGuaranteed).toBe(true);
+    expect(bJul.active.find((a) => a.id === 'mirai')?.nextCritGuaranteed).toBe(true);
+
+    // Item 7: Battle-wide perm ATK, Hanasakuya marks, and Shizuka bench udonBonus also apply to bench idols
+    const benchBuffRun = makeTestRun(['emily', 'tomoka', 'kaori'], ['tsumugi', 'shizuka', 'mirai']);
+    benchBuffRun.relicIds = ['theater_ticket', 'unfinished_score'];
+    let bBench = createBattleState(benchBuffRun, ['boss_chupacabra']);
+    expect(bBench.bench[0].atkBuffPct).toBe(20); // theater_ticket (+10) + team_8th partial (+10)
+    expect(bBench.bench[0].marks).toBe(2); // hanasakuya start marks for bench Tsumugi
+    bBench = useIdolSkill(bBench, 'tomoka', 1); // applies debuff -> hanasakuya +1 mark on bench Tsumugi
+    expect(bBench.bench[0].marks).toBe(3);
+    bBench = resolveResonanceIfFull({ ...bBench, resonanceTrack: ['vocal', 'dance', 'visual'] });
+    expect(bBench.bench[0].atkBuffPct).toBe(28); // unfinished_score +8% reaches bench Tsumugi
+    expect(bBench.bench[2].atkBuffPct).toBe(28); // unfinished_score +8% reaches bench Mirai
+    bBench = beginNextPlayerTurn(bBench); // shizuka bench +10% vocal atk reaches active Kaori & bench Mirai
+    expect(bBench.active.find((a) => a.id === 'kaori')?.atkBuffPct).toBe(38);
+    expect(bBench.bench.find((b) => b.id === 'mirai')?.atkBuffPct).toBe(38);
+    expect(bBench.bench.find((b) => b.id === 'tsumugi')?.atkBuffPct).toBe(28); // Dance idol unaffected by Shizuka vocal aura
+
+    // Item 8a: Mighty Sailors ult breaks armor -> grants +15 Encore
+    const msRun = makeTestRun(['tsubasa', 'umi', 'yuriko']);
+    let bMs = createBattleState(msRun, ['akane_doll']);
+    bMs = useUnitUltimate({ ...bMs, encoreGauge: 100 }, 'mighty_sailors');
+    expect(bMs.enemies[0].armor).toBe(0);
+    expect(bMs.encoreGauge).toBeGreaterThanOrEqual(15);
+
+    // Item 8b: Aile ult & sound_cleanse use applyEnemyDebuff (skip dead enemies & trigger hanasakuya) and trigger Mighty Sailors
+    const linkRun = makeTestRun(['tsubasa', 'julia', 'mizuki', 'umi', 'yuriko']);
+    let bLink = createBattleState(linkRun, ['akane_doll', 'noise_phantom']);
+    bLink = {
+      ...bLink,
+      enemies: bLink.enemies.map((e, i) => (i === 0 ? { ...e, hp: 0 } : { ...e, armor: 20 })),
+    };
+    bLink = useUnitUltimate({ ...bLink, encoreGauge: 100 }, 'aile');
+    expect(bLink.enemies[0].vulnerableTurns).toBe(0);
+    expect(bLink.enemies[1].vulnerableTurns).toBe(2);
+    bLink = useTacticalCard(
+      {
+        ...bLink,
+        encoreGauge: 0,
+        pocketCards: ['sound_cleanse'],
+        enemies: bLink.enemies.map((e, i) => (i === 1 ? { ...e, armor: 20 } : e)),
+      },
+      0,
+      bLink.enemies[1].uid,
+    );
+    expect(bLink.enemies[1].armor).toBe(0);
+    expect(bLink.encoreGauge).toBe(15);
+
+    // Item 8c: Boss phase armor refill still counts as armor break for step_stool / ★3 triggers
+    const momoRun = makeTestRun(['mirai', 'momoko', 'shizuka']);
+    momoRun.relicIds = ['momoko_step_stool'];
+    let bMomo = createBattleState(momoRun, ['boss_million_phantom']);
+    bMomo = {
+      ...bMomo,
+      partyNextCrit: true,
+      enemies: bMomo.enemies.map((e) => ({
+        ...e,
+        armor: 10,
+        hp: Math.floor(e.maxHp * 0.7) + 5,
+      })),
+    };
+    const apPreMomo = bMomo.ap;
+    bMomo = useIdolSkill(bMomo, 'mirai', 2); // -2 AP, step_stool +1 AP despite phase2 +220 armor refill
+    expect(bMomo.enemies[0].phase).toBe(2);
+    expect(bMomo.armorBreaksThisBattle).toBe(1);
+    expect(bMomo.ap).toBe(apPreMomo - 1);
+
+    // Item 8d: Sky Fan triggers on Kaori S1 & Mizuki burst; Ophiuchus scales Shizuka S1 self-shield
+    const fanRun = makeTestRun(['kaori', 'tsumugi', 'shizuka'], [], 'million_mix');
+    fanRun.relicIds = ['tomoka_sky_fan'];
+    let bFan = createBattleState(fanRun, ['boss_chupacabra']);
+    const hpPreFan = bFan.enemies[0].hp;
+    bFan = useIdolSkill(bFan, 'kaori', 1); // +10 party shield (scaled 1.2x -> 10*1.2=12 each) + Sky Fan 50% blast
+    expect(hpPreFan - bFan.enemies[0].hp).toBeGreaterThan(0);
+    const shizPre = bFan.active[2].shield;
+    bFan = useIdolSkill(bFan, 'shizuka', 1); // 12 * 1.2 = 14 self-shield
+    expect(bFan.active[2].shield - shizPre).toBe(14);
+
+    // Item 8e: Anna ★3 S2 self-heal uses healSingleIdol -> triggers Hello Your Angel heal->shield
+    const annaRun = makeTestRun(['anna', 'tomoka', 'iku']);
+    annaRun.roster.anna.stars = 3;
+    annaRun.roster.anna.hp = 50;
+    let bAnna = createBattleState(annaRun, ['boss_chupacabra']);
+    const annaShPre = bAnna.active[0].shield;
+    bAnna = useIdolSkill(bAnna, 'anna', 2);
+    expect(bAnna.active[0].shield).toBeGreaterThan(annaShPre);
+
+    // Item 8f: Fairy x4 scales Trinity Resonance shield (20 * 1.4 = 28)
+    const fairyRun = makeTestRun(['shizuka', 'megumi', 'tsumugi'], ['mizuki']);
+    let bFairy = createBattleState(fairyRun, ['boss_chupacabra']);
+    bFairy = resolveResonanceIfFull({
+      ...bFairy,
+      active: bFairy.active.map((a) => ({ ...a, shield: 0 })),
+      resonanceTrack: ['vocal', 'dance', 'visual'],
+    });
+    expect(bFairy.active[0].shield).toBe(28);
+
+    // Item 9: Preserves chargeInterruptHits (1/2) when enemy transitions charge -> charged_ult
+    const intRun = makeTestRun(['mirai', 'shizuka', 'tsubasa']);
+    let bInt = createBattleState(intRun, ['boss_chupacabra']);
+    const cfgIntents = ENEMY_MAP.boss_chupacabra.intents;
+    const chargeIdx = cfgIntents.findIndex((i) => i.type === 'charge');
+    bInt = {
+      ...bInt,
+      enemies: bInt.enemies.map((e) => ({
+        ...e,
+        intentIndex: chargeIdx,
+        currentIntent: { ...cfgIntents[chargeIdx] },
+        interruptCount: 1,
+        chargeInterruptHits: 1,
+      })),
+    };
+    bInt = executeEnemyStep(bInt, 0);
+    expect(bInt.enemies[0].currentIntent.type).toBe('charged_ult');
+    expect(bInt.enemies[0].chargeInterruptHits).toBe(1);
+    bInt = resolveResonanceIfFull({ ...bInt, resonanceTrack: ['vocal', 'dance', 'visual'] });
+    expect(bInt.enemies[0].currentIntent.type).toBe('stunned');
+    expect(bInt.enemies[0].chargeInterruptHits).toBe(0);
+  });
+
+  it('scopes first-skill/swap boosts and consumes crit guarantees per skill/burst without leak or counter-attack swallow', () => {
+    // 1. Unit Ultimate consumes otome_storm (skillsUsedThisTurn) and partyNextCrit, but spares leader swap/personal crit flags
+    const ultRun = makeTestRun(['mirai', 'tsubasa', 'yuriko']);
+    let bUlt = createBattleState(ultRun, ['boss_chupacabra']);
+    bUlt = {
+      ...bUlt,
+      encoreGauge: 100,
+      partyNextCrit: true,
+      active: bUlt.active.map((a, i) =>
+        i === 0
+          ? {
+              ...a,
+              swappedSkillBoostReady: true,
+              elenaSwapBoostReady: true,
+              nextCritGuaranteed: true,
+              nextSkillCritBonus: 0.3,
+            }
+          : a,
+      ),
+    };
+    const bossHpUltPre = bUlt.enemies[0].hp + bUlt.enemies[0].armor;
+    const afterUltFirst = useUnitUltimate(bUlt, 'otome_storm');
+    const afterUltNoLeaderBoostDmg =
+      bossHpUltPre - (afterUltFirst.enemies[0].hp + afterUltFirst.enemies[0].armor);
+    expect(afterUltFirst.skillsUsedThisTurn).toBe(1);
+    expect(afterUltFirst.partyNextCrit).toBe(false);
+    expect(afterUltFirst.active[0].swappedSkillBoostReady).toBe(true);
+    expect(afterUltFirst.active[0].elenaSwapBoostReady).toBe(true);
+    expect(afterUltFirst.active[0].nextCritGuaranteed).toBe(true);
+    expect(afterUltFirst.active[0].nextSkillCritBonus).toBe(0.3);
+
+    // Compare against clean leader without swap flags to confirm unit ultimate ignored leader swap boosts
+    const afterUltClean = useUnitUltimate({ ...bUlt, active: createBattleState(ultRun, ['boss_chupacabra']).active }, 'otome_storm');
+    expect(afterUltNoLeaderBoostDmg).toBe(
+      bossHpUltPre - (afterUltClean.enemies[0].hp + afterUltClean.enemies[0].armor),
+    );
+
+    // 2. Damaging Personal Burst (Mirai) uses & consumes otome_storm + own swap boosts + partyNextCrit/nextCritGuaranteed;
+    //    other Princess follow-ups keep their swap boosts, and Kaori/Matsuri support bursts consume nothing
+    const burstRun = makeTestRun(['mirai', 'yuriko', 'kaori'], [], 'million_mix');
+    let bBurst = createBattleState(burstRun, ['boss_chupacabra']);
+    bBurst = {
+      ...bBurst,
+      encoreGauge: 100,
+      partyNextCrit: true,
+      active: bBurst.active.map((a) => ({
+        ...a,
+        swappedSkillBoostReady: true,
+        elenaSwapBoostReady: true,
+        nextCritGuaranteed: true,
+      })),
+    };
+    // Support burst (Kaori) leaves first-skill, swap boosts, and crit flags intact
+    bBurst = usePersonalBurst(bBurst, 'kaori');
+    expect(bBurst.skillsUsedThisTurn).toBe(0);
+    expect(bBurst.partyNextCrit).toBe(true);
+    expect(bBurst.active[2].swappedSkillBoostReady).toBe(true);
+    expect(bBurst.active[2].nextCritGuaranteed).toBe(true);
+
+    // Damaging burst (Mirai): Mirai eats swap+otome boost (larger total dmg than unboosted Mirai), Yuriko keeps swap boost
+    const cleanBurstState = createBattleState(burstRun, ['boss_chupacabra']);
+    const afterCleanMirai = usePersonalBurst(
+      { ...cleanBurstState, encoreGauge: 50 },
+      'mirai',
+    );
+    const cleanMiraiDmg =
+      cleanBurstState.enemies[0].hp + cleanBurstState.enemies[0].armor -
+      (afterCleanMirai.enemies[0].hp + afterCleanMirai.enemies[0].armor);
+    const boostedMiraiPreHp = bBurst.enemies[0].hp + bBurst.enemies[0].armor;
+    bBurst = usePersonalBurst({ ...bBurst, encoreGauge: 50 }, 'mirai');
+    const boostedMiraiDmg = boostedMiraiPreHp - (bBurst.enemies[0].hp + bBurst.enemies[0].armor);
+    expect(boostedMiraiDmg).toBeGreaterThan(cleanMiraiDmg);
+    expect(bBurst.skillsUsedThisTurn).toBe(1);
+    expect(bBurst.partyNextCrit).toBe(false);
+    expect(bBurst.active[0].swappedSkillBoostReady).toBe(false);
+    expect(bBurst.active[0].elenaSwapBoostReady).toBe(false);
+    expect(bBurst.active[0].nextCritGuaranteed).toBe(false);
+    expect(bBurst.active[1].swappedSkillBoostReady).toBe(true);
+
+    // 3. Multi-hit & AoE skills apply partyNextCrit/nextCritGuaranteed across all hits/targets and clear once per skill,
+    //    while preserving newly granted partyNextCrit (Miya S2)
+    const multiRun = makeTestRun(['elena', 'miya', 'mirai'], [], 'million_mix');
+    let bMulti = createBattleState(multiRun, ['akane_doll', 'noise_phantom']);
+    bMulti = {
+      ...bMulti,
+      ap: 6,
+      partyNextCrit: true,
+      active: bMulti.active.map((a) => (a.id === 'elena' ? { ...a, nextCritGuaranteed: true } : a)),
+    };
+    bMulti = useIdolSkill(bMulti, 'elena', 1); // 2-hit skill: both hits guaranteed crit, cleared at skill end
+    const elenaDmgEvents = bMulti.events.filter((e) => e.kind === 'damage' && e.actorId === 'elena');
+    expect(elenaDmgEvents.length).toBe(2);
+    expect(elenaDmgEvents.every((e) => e.text.startsWith('暴击 '))).toBe(true);
+    expect(bMulti.partyNextCrit).toBe(false);
+    expect(bMulti.active[0].nextCritGuaranteed).toBe(false);
+
+    // AoE skill (Miya S2) consumes old partyNextCrit across all enemies and grants fresh partyNextCrit: true afterward
+    bMulti = { ...bMulti, partyNextCrit: true };
+    bMulti = useIdolSkill(bMulti, 'miya', 2);
+    const miyaDmgEvents = bMulti.events.filter((e) => e.kind === 'damage' && e.actorId === 'miya');
+    expect(miyaDmgEvents.length).toBe(2);
+    expect(miyaDmgEvents.every((e) => e.text.startsWith('暴击 '))).toBe(true);
+    expect(bMulti.partyNextCrit).toBe(true);
+
+    // 4. Enemy-turn evade counterattack does not consume partyNextCrit, while consuming counter-attacker's own nextCritGuaranteed
+    const evadeRun = makeTestRun(['emily', 'mirai', 'shizuka']);
+    let bEvade = createBattleState(evadeRun, ['akane_doll']);
+    bEvade = {
+      ...bEvade,
+      partyNextCrit: true,
+      active: bEvade.active.map((a, i) =>
+        i === 0 ? { ...a, evadeCharges: 1, nextCritGuaranteed: true } : a,
+      ),
+    };
+    bEvade = executeEnemyStep(bEvade, 0);
+    expect(bEvade.partyNextCrit).toBe(true);
+    expect(bEvade.active[0].nextCritGuaranteed).toBe(false);
+    expect(bEvade.events.some((e) => e.kind === 'damage' && e.actorId === 'emily' && e.text.startsWith('暴击 '))).toBe(true);
+  });
 });
