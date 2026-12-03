@@ -131,6 +131,8 @@ const SPEC_SHORT: Record<Specialty, string> = {
   visual: 'Vi',
 };
 
+const BATTLE_NODES = new Set<MapNode['type']>(['combat', 'elite', 'boss']);
+
 function makeRosterEntry(id: IdolId, stars: 1 | 2 | 3 = 1): RosterEntry {
   const s = IDOL_MAP[id].starStats[stars];
   return { id, stars, hp: s.hp, maxHp: s.hp, bonusAtk: 0, bonusHp: 0 };
@@ -198,6 +200,7 @@ export function App() {
 
   // Modals & Inspectors
   const [formationOpen, setFormationOpen] = useState(false);
+  const [pendingBattleNode, setPendingBattleNode] = useState<MapNode | null>(null);
   const [codexOpen, setCodexOpen] = useState(false);
   const [pocketOpen, setPocketOpen] = useState(false);
   const [benchModalOpen, setBenchModalOpen] = useState(false);
@@ -913,6 +916,10 @@ export function App() {
       });
       return;
     }
+    if (BATTLE_NODES.has(node.type)) {
+      setPendingBattleNode(node);
+      return;
+    }
     enterNodeDirect(run, node);
   };
 
@@ -949,12 +956,26 @@ export function App() {
     const layers = nextRun.map.layers.map((layer) =>
       layer.map((n) => (n.id === suddenNode.id ? { ...n, hasSuddenBonus: false } : n)),
     );
+    const cleanSuddenNode: MapNode = { ...suddenNode, hasSuddenBonus: false };
     nextRun = {
       ...nextRun,
       map: { ...nextRun.map, layers },
       pendingEncounter: undefined,
     };
-    enterNodeDirect(nextRun, { ...suddenNode, hasSuddenBonus: false });
+    if (BATTLE_NODES.has(cleanSuddenNode.type)) {
+      nextRun = {
+        ...nextRun,
+        map: {
+          ...nextRun.map,
+          currentNodeId: cleanSuddenNode.id,
+          visitedNodeIds: Array.from(new Set([...nextRun.map.visitedNodeIds, cleanSuddenNode.id])),
+        },
+      };
+      updateRun(nextRun);
+      setPendingBattleNode(cleanSuddenNode);
+      return;
+    }
+    enterNodeDirect(nextRun, cleanSuddenNode);
   };
 
   const clearBattleState = () => {
@@ -4317,14 +4338,25 @@ export function App() {
       )}
 
       {/* ================= FORMATION MODAL ================= */}
-      {formationOpen && run && (
+      {run && (formationOpen || (pendingBattleNode && !run.pendingCardReplace?.cardIds.length)) && (
         <FormationModal
           run={run}
           onUpdateRun={updateRun}
           onInspectIdol={(id) => setInspectIdol({ id, stars: run.roster[id]?.stars ?? 1 })}
           onInspectCamp={(c) => setInspectCamp(c)}
           onInspectUnit={(u) => setInspectUnit(u)}
-          onClose={() => setFormationOpen(false)}
+          onEnterBattle={
+            pendingBattleNode
+              ? () => {
+                  setPendingBattleNode(null);
+                  enterNodeDirect(run, pendingBattleNode);
+                }
+              : undefined
+          }
+          onClose={() => {
+            setFormationOpen(false);
+            setPendingBattleNode(null);
+          }}
         />
       )}
 

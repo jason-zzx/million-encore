@@ -1201,6 +1201,7 @@ export function FormationModal({
   onInspectCamp,
   onInspectUnit,
   onClose,
+  onEnterBattle,
 }: {
   run: RunState;
   onUpdateRun: (next: RunState) => void;
@@ -1208,6 +1209,7 @@ export function FormationModal({
   onInspectCamp?: (camp: Camp) => void;
   onInspectUnit?: (unit: UnitSynergyConfig) => void;
   onClose: () => void;
+  onEnterBattle?: () => void;
 }) {
   const actCfg = ACT_MAP[run.act];
   const { campCounts, activeUnitIds, partialUnitIds } = computePartySynergies(
@@ -1278,8 +1280,12 @@ export function FormationModal({
             <span>队伍编排</span>
           </div>
           <div className="heading-actions">
-            <button type="button" className="pixel-btn pixel-btn-primary btn-sm" onClick={onClose}>
-              完成
+            <button
+              type="button"
+              className={onEnterBattle ? 'pixel-btn btn-sm' : 'pixel-btn pixel-btn-primary btn-sm'}
+              onClick={onClose}
+            >
+              {onEnterBattle ? '取消' : '完成'}
             </button>
           </div>
         </div>
@@ -1554,6 +1560,12 @@ export function FormationModal({
             </div>
           )}
         </div>
+        {onEnterBattle && (
+          <button type="button" className="pixel-btn pixel-btn-primary" onClick={onEnterBattle}>
+            <GameIcon name="sword" size={15} />
+            <span>进入战斗</span>
+          </button>
+        )}
       </div>
     </div>
   );
