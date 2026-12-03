@@ -165,7 +165,7 @@ export function RunStatusStrip({
             </div>
             <div className="scroll-inner" style={{ gap: 10 }}>
               <div className="detail-skill-card" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
-                <strong style={{ fontSize: 12 }}>已激活阵营与组合</strong>
+                <strong style={{ fontSize: 12 }}>可激活阵营与组合</strong>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {activeCamps.length === 0 && unitBadges.length === 0 ? (
                     <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>暂未激活阵营或组合羁绊</span>

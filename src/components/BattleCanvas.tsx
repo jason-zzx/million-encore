@@ -798,9 +798,10 @@ export function BattleCanvas({
 
       const idolBounds: typeof idolBoundsRef.current = [];
 
+      const frontIdolId = st.battle.active.find((a) => !a.ko)?.id ?? st.battle.active[0]?.id;
       visualIdols.forEach((idol, visIdx) => {
         const cfg = IDOL_MAP[idol.id];
-        const isFrontline = idol.id === st.battle.active[0]?.id;
+        const isFrontline = idol.id === frontIdolId;
 
         let cx: number;
         let baseY: number;

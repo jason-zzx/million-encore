@@ -58,10 +58,13 @@ export const ACTS: ActConfig[] = [
     benchCap: 3,
     mobEncounters: [
       ['escape_error', 'noise_phantom'],
-      ['akane_doll_mk2', 'noise_phantom'],
+      ['noise_phantom', 'noise_phantom'],
       ['escape_error', 'escape_error'],
     ],
-    eliteEncounters: [['death_chuppa', 'four_kings_shadow']],
+    eliteEncounters: [
+      ['akane_doll_mk2', 'noise_phantom'],
+      ['death_chuppa', 'four_kings_shadow'],
+    ],
     bossEncounter: ['boss_million_phantom'],
     bossTitle: '终焉剧本聚合体',
   },

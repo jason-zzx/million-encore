@@ -478,14 +478,16 @@ export function SkillDetailModal({
 export function EnemyDetailModal({
   enemyId,
   difficulty = 'normal',
+  act,
   onClose,
 }: {
   enemyId: EnemyId;
   difficulty?: Difficulty;
+  act?: 1 | 2 | 3 | 4;
   onClose: () => void;
 }) {
   const enemy = ENEMY_MAP[enemyId];
-  const scaled = getScaledEnemyPreview(enemyId, difficulty);
+  const scaled = getScaledEnemyPreview(enemyId, difficulty, act);
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel pixel-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>

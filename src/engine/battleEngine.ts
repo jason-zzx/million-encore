@@ -157,9 +157,11 @@ function scaleEnemyIntent(
   raw: EnemyIntentConfig,
   enemyId: EnemyId,
   difficulty: Difficulty,
+  battleAct?: 1 | 2 | 3 | 4,
 ): EnemyIntentConfig {
   const cfg = ENEMY_MAP[enemyId];
-  const { atkMult, armorMult } = getEnemyDifficultyMultipliers(cfg.act, difficulty);
+  const effectiveAct = Math.max(cfg.act, battleAct ?? cfg.act) as 1 | 2 | 3 | 4;
+  const { atkMult, armorMult } = getEnemyDifficultyMultipliers(effectiveAct, difficulty);
   return {
     ...raw,
     ...(raw.power !== undefined ? { power: Math.round(raw.power * atkMult) } : {}),
@@ -170,6 +172,7 @@ function scaleEnemyIntent(
 export function getScaledEnemyPreview(
   enemyId: EnemyId,
   difficulty: Difficulty,
+  battleAct?: 1 | 2 | 3 | 4,
 ): {
   maxHp: number;
   atk: number;
@@ -177,21 +180,24 @@ export function getScaledEnemyPreview(
   intents: EnemyIntentConfig[];
 } {
   const cfg = ENEMY_MAP[enemyId];
-  const { hpMult, atkMult, armorMult } = getEnemyDifficultyMultipliers(cfg.act, difficulty);
+  const effectiveAct = Math.max(cfg.act, battleAct ?? cfg.act) as 1 | 2 | 3 | 4;
+  const { hpMult, atkMult, armorMult } = getEnemyDifficultyMultipliers(effectiveAct, difficulty);
   return {
     maxHp: Math.round(cfg.maxHp * hpMult),
     atk: Math.round(cfg.atk * atkMult),
     armorStart: Math.round(cfg.armorStart * armorMult),
-    intents: cfg.intents.map((it) => scaleEnemyIntent(it, enemyId, difficulty)),
+    intents: cfg.intents.map((it) => scaleEnemyIntent(it, enemyId, difficulty, effectiveAct)),
   };
 }
 
-function makeBattleEnemy(enemyId: EnemyId, idx: number, difficulty: Difficulty): BattleEnemyState {
+function makeBattleEnemy(
+  enemyId: EnemyId,
+  idx: number,
+  difficulty: Difficulty,
+  battleAct: 1 | 2 | 3 | 4,
+): BattleEnemyState {
   const cfg = ENEMY_MAP[enemyId];
-  const { hpMult, atkMult, armorMult } = getEnemyDifficultyMultipliers(cfg.act, difficulty);
-  const maxHp = Math.round(cfg.maxHp * hpMult);
-  const atk = Math.round(cfg.atk * atkMult);
-  const armor = Math.round(cfg.armorStart * armorMult);
+  const scaled = getScaledEnemyPreview(enemyId, difficulty, battleAct);
 
   return {
     uid: `${enemyId}_${idx}`,
@@ -199,14 +205,14 @@ function makeBattleEnemy(enemyId: EnemyId, idx: number, difficulty: Difficulty):
     name: cfg.name,
     tier: cfg.tier,
     spriteSize: cfg.spriteSize,
-    hp: maxHp,
-    maxHp,
-    atk,
-    armor,
+    hp: scaled.maxHp,
+    maxHp: scaled.maxHp,
+    atk: scaled.atk,
+    armor: scaled.armorStart,
     vulnerableTurns: 0,
     weakTurns: 0,
     intentIndex: 0,
-    currentIntent: scaleEnemyIntent(cfg.intents[0], enemyId, difficulty),
+    currentIntent: scaled.intents[0],
     phase: 1,
     interruptCount: 0,
     chargeInterruptHits: 0,
@@ -257,7 +263,7 @@ export function createBattleState(
     .filter(Boolean)
     .map((entry) => makeBattleIdol(entry, run.relicIds, run.forecastId, spentGold));
 
-  let enemies = enemyIds.map((eid, i) => makeBattleEnemy(eid, i, run.difficulty));
+  let enemies = enemyIds.map((eid, i) => makeBattleEnemy(eid, i, run.difficulty, run.act));
   if (run.relicIds.includes('yuriko_glasses') && enemies.length > 0) {
     enemies = enemies.map((e, i) => (i === 0 ? { ...e, vulnerableTurns: e.vulnerableTurns + 2 } : e));
   }
@@ -404,6 +410,17 @@ function getTargetEnemyIndex(state: BattleState, preferredUid?: string | null): 
   const found = state.enemies.findIndex((e) => e.uid === uid && e.hp > 0);
   if (found !== -1) return found;
   return state.enemies.findIndex((e) => e.hp > 0);
+}
+
+function findLivingNeighbor(
+  active: BattleIdolState[],
+  curIdx: number,
+  preferDelta: 1 | -1,
+): BattleIdolState | undefined {
+  const primary = active[curIdx + preferDelta];
+  if (primary && !primary.ko) return primary;
+  const fallback = active[curIdx - preferDelta];
+  return fallback && !fallback.ko ? fallback : undefined;
 }
 
 function applyTempAtkBuff(
@@ -631,7 +648,7 @@ function computeIdolAttackDamage(
   if (benchIds.includes('yuriko') && state.turn === 1) atkMult += 0.25;
   if (
     benchIds.includes('tsumugi') &&
-    state.enemies.some((e) => e.currentIntent.type === 'charge' || e.currentIntent.type === 'charged_ult')
+    state.enemies.some((e) => e.hp > 0 && (e.currentIntent.type === 'charge' || e.currentIntent.type === 'charged_ult'))
   ) {
     atkMult += 0.25;
   }
@@ -1267,6 +1284,17 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
     return pushLog(next, 'system', '共鸣轨被杂音干扰，未能触发旋律共鸣！', '#ff5c7c');
   }
 
+  const unique = new Set(track);
+  if (unique.size === 2) {
+    next = pushEvent(next, {
+      kind: 'status',
+      delayGroup: 2,
+      text: '音符未成和声，共鸣轨清空',
+      color: '#94a3b8',
+    });
+    return pushLog(next, 'system', '共鸣轨音符未形成同色或三维协奏，轨道已清空。', '#94a3b8');
+  }
+
   next = { ...next, resonancesThisBattle: next.resonancesThisBattle + 1 };
   const fairyMult = state.campCounts.fairy >= 4 ? 1.4 : 1.0;
 
@@ -1274,9 +1302,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
     next = grantPermAtkToParty(next, 8);
   }
 
-  const unique = new Set(track);
-  let isTrinity = false;
-  if (track.every((n) => n === 'vocal')) {
+  if (unique.size === 1 && track[0] === 'vocal') {
     const dmg = Math.round((48 + next.act * 18) * fairyMult);
     const enemies = next.enemies.map((e) => (e.hp <= 0 ? e : { ...e, hp: Math.max(0, e.hp - dmg) }));
     next = applyEnemyDebuff({ ...next, enemies }, 'all', { vuln: 2, weak: 1 });
@@ -1291,10 +1317,11 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
     next = pushLog(next, 'system', `【Vo×3 穿透和声】全体敌人受到 ${dmg} 穿透伤害并陷入 2 回合破甲与 1 回合虚弱！`, '#ff5c93');
     next = checkBattleVictory(refreshSelectedEnemy(next));
     next = checkBossPhaseTransitions(next);
-  } else if (track.every((n) => n === 'dance')) {
+  } else if (unique.size === 1 && track[0] === 'dance') {
     const allEvade = next.relicIds.includes('umi_ballet_shoes');
+    const frontIdx = next.active.findIndex((a) => !a.ko);
     const active = next.active.map((idol, idx) =>
-      !idol.ko && (allEvade || idx === 0) ? addEvadeToIdol(idol) : idol,
+      !idol.ko && (allEvade || idx === frontIdx) ? addEvadeToIdol(idol) : idol,
     );
     const daApGain = next.daRefundUsed ? 1 : 2;
     next = { ...next, active, ap: next.ap + daApGain, daRefundUsed: true };
@@ -1316,7 +1343,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
       `【Da×3 疾风连舞】回复 +${daApGain} AP 并赋予${allEvade ? '全体出战偶像' : '前卫'} 1 次「灵巧」闪避！`,
       '#4cb5ff',
     );
-  } else if (track.every((n) => n === 'visual')) {
+  } else if (unique.size === 1 && track[0] === 'visual') {
     const shieldAmt = Math.round((24 + next.act * 6) * fairyMult);
     next = addPartyShield(next, shieldAmt, undefined, 2, 0.75);
     if (next.status === 'defeat') return next;
@@ -1365,8 +1392,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
     if (next.status === 'ongoing' && getBenchIds(next).includes('miya')) {
       next = addEncore(next, 12);
     }
-  } else if (unique.has('vocal') && unique.has('dance') && unique.has('visual')) {
-    isTrinity = true;
+  } else {
     const dmg = Math.round((54 + next.act * 22) * fairyMult);
     const prevCharging = new Set(
       next.enemies
@@ -1436,7 +1462,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
   }
 
   if (next.status === 'ongoing' && next.activeUnitIds.includes('tristar_vision')) {
-    const mult = isTrinity ? 2 : 1;
+    const mult = unique.size === 3 ? 2 : 1;
     next = addPartyShield(next, 6 * mult, undefined, 2);
     next = addEncore(next, 6 * mult);
   }
@@ -1567,9 +1593,8 @@ export function useIdolSkill(
       // Visual left neighbor is curIdx + 1 (because canvas renders [...active].reverse()!)
       const curIdx = next.active.findIndex((a) => a.id === idolId && !a.ko);
       if (curIdx !== -1) {
-        const leftIdx = curIdx + 1 < next.active.length ? curIdx + 1 : curIdx - 1;
-        if (leftIdx >= 0 && leftIdx < next.active.length && !next.active[leftIdx].ko) {
-          const ally = next.active[leftIdx];
+        const ally = findLivingNeighbor(next.active, curIdx, 1);
+        if (ally) {
           const boostPct = isStar3 ? 35 : 20;
           next = applyTempAtkBuff(next, [ally.id], boostPct, 2);
           next = pushEvent(next, {
@@ -1637,8 +1662,9 @@ export function useIdolSkill(
       const activeModes = isStar3 ? modes.slice(0, 2) : modes.slice(0, 1);
       const hasCritMode = activeModes.includes(0);
       for (let i = 0; i < next.enemies.length; i += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, i, curActor, 1.38, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, i, actorNow, 1.38, {
           forceCrit: hasCritMode,
           vfx: 'aoe',
           skillName: skill.name,
@@ -1679,8 +1705,9 @@ export function useIdolSkill(
     } else {
       next = addPartyShield(next, 16, 'matsuri', 0, 0.5);
       for (let i = 0; i < next.enemies.length; i += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, i, curActor, 1.25, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, i, actorNow, 1.25, {
           vfx: 'aoe',
           delayGroup: 1,
           skillName: skill.name,
@@ -1765,14 +1792,8 @@ export function useIdolSkill(
       if (hadShield && next.status === 'ongoing') {
         const curIdx = next.active.findIndex((a) => a.id === 'kotoha' && !a.ko);
         if (curIdx !== -1) {
-          const partnerIdx =
-            curIdx - 1 >= 0
-              ? curIdx - 1
-              : curIdx + 1 < next.active.length
-                ? curIdx + 1
-                : -1;
-          const partner = partnerIdx !== -1 ? next.active[partnerIdx] : undefined;
-          if (partner && !partner.ko && partner.id !== 'kotoha') {
+          const partner = findLivingNeighbor(next.active, curIdx, -1);
+          if (partner) {
             next = runCoopFollowUp(next, getTargetEnemyIndex(next, preferredEnemyUid), partner, 0.85, {
               skillName: '圣莲协同追击',
             });
@@ -1803,8 +1824,9 @@ export function useIdolSkill(
       }
     } else {
       for (let i = 0; i < next.enemies.length; i += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, i, curActor, 1.3, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, i, actorNow, 1.3, {
           vfx: 'aoe',
           skillName: skill.name,
           skillApCost: skillSlot,
@@ -1842,8 +1864,9 @@ export function useIdolSkill(
     } else {
       const hasEvade = curActor.evadeCharges > 0;
       for (let hit = 0; hit < 2; hit += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), curActor, 0.85, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), actorNow, 0.85, {
           breakArmorFlat: hit === 0 ? 20 : 0,
           forceCrit: hasEvade,
           vfx: 'slash',
@@ -1858,9 +1881,8 @@ export function useIdolSkill(
       if (next.status === 'ongoing') {
         const curIdx = next.active.findIndex((a) => a.id === 'umi' && !a.ko);
         if (curIdx !== -1) {
-          const leftIdx = curIdx + 1 < next.active.length ? curIdx + 1 : curIdx - 1;
-          const partner = leftIdx >= 0 && leftIdx < next.active.length ? next.active[leftIdx] : undefined;
-          if (partner && !partner.ko && partner.id !== 'umi') {
+          const partner = findLivingNeighbor(next.active, curIdx, 1);
+          if (partner) {
             next = runCoopFollowUp(next, getTargetEnemyIndex(next, preferredEnemyUid), partner, 0.85, {
               skillName: '冲刺协同追击',
             });
@@ -1950,16 +1972,7 @@ export function useIdolSkill(
         // Visual right neighbor is curIdx - 1 (frontline side), fallback to curIdx + 1 if already rightmost
         const curIdx = next.active.findIndex((a) => a.id === 'julia' && !a.ko);
         if (curIdx !== -1) {
-          const partnerIdx =
-            curIdx - 1 >= 0
-              ? curIdx - 1
-              : curIdx + 1 < next.active.length
-                ? curIdx + 1
-                : -1;
-          const partner =
-            partnerIdx !== -1 && !next.active[partnerIdx].ko && next.active[partnerIdx].id !== 'julia'
-              ? next.active[partnerIdx]
-              : undefined;
+          const partner = findLivingNeighbor(next.active, curIdx, -1);
           if (partner) {
             next = runCoopFollowUp(next, getTargetEnemyIndex(next, preferredEnemyUid), partner, 0.85, {
               vfx: 'slash',
@@ -2125,9 +2138,10 @@ export function useIdolSkill(
       next = pushLog(next, 'player', '所惠美：施加 2 回合破甲并使本回合下次协同/追击伤害 +30%！', '#9ca3af');
     } else {
       for (let i = 0; i < next.enemies.length; i += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
         const isVuln = next.enemies[i].vulnerableTurns > 0;
-        next = applyDamageToEnemy(next, i, curActor, 1.32, {
+        next = applyDamageToEnemy(next, i, actorNow, 1.32, {
           forceCrit: isVuln,
           vfx: 'aoe',
           skillName: skill.name,
@@ -2157,8 +2171,9 @@ export function useIdolSkill(
       next = addPartyShield(next, 18, 'tomoka', 0, 0.5);
       const hitDebuffed = next.enemies.some((e) => e.hp > 0 && (e.vulnerableTurns > 0 || e.weakTurns > 0));
       for (let i = 0; i < next.enemies.length; i += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, i, curActor, 1.25, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, i, actorNow, 1.25, {
           ignoreArmor: true,
           vfx: 'aoe',
           delayGroup: 1,
@@ -2208,8 +2223,9 @@ export function useIdolSkill(
       const target = targetIdx !== -1 ? next.enemies[targetIdx] : undefined;
       const pierceRatio = target && target.maxHp > curActor.maxHp ? 0.5 : 0;
       for (let hit = 0; hit < 3; hit += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), curActor, 0.55 * encoreMult, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), actorNow, 0.55 * encoreMult, {
           armorPierceRatio: pierceRatio,
           vfx: 'slash',
           delayGroup: hit,
@@ -2410,8 +2426,9 @@ export function useIdolSkill(
   } else if (idolId === 'elena') {
     if (skillSlot === 1) {
       for (let hit = 0; hit < 2; hit += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), curActor, 0.5 * mizukiBoost, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), actorNow, 0.5 * mizukiBoost, {
           vfx: 'slash',
           delayGroup: hit,
           skillName: skill.name,
@@ -2445,8 +2462,9 @@ export function useIdolSkill(
     } else {
       const preDistinctNotes = new Set(state.resonanceTrack.filter((n) => n !== 'jam')).size;
       for (let hit = 0; hit < 2; hit += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), curActor, 0.85, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), actorNow, 0.85, {
           vfx: 'slash',
           delayGroup: hit,
           skillName: skill.name,
@@ -2492,11 +2510,12 @@ export function useIdolSkill(
     } else {
       const hits = isStar3 ? 4 : 3;
       for (let hit = 0; hit < hits; hit += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
         const livingIndices = next.enemies.map((e, i) => (e.hp > 0 ? i : -1)).filter((i) => i !== -1);
         if (livingIndices.length === 0) break;
         const pickIdx = livingIndices[Math.floor(Math.random() * livingIndices.length)];
-        next = applyDamageToEnemy(next, pickIdx, curActor, 0.62, {
+        next = applyDamageToEnemy(next, pickIdx, actorNow, 0.62, {
           vfx: 'slash',
           delayGroup: hit % 2,
           skillName: skill.name,
@@ -2531,8 +2550,9 @@ export function useIdolSkill(
     } else {
       const hadViNote = state.resonanceTrack.includes('visual');
       for (let i = 0; i < next.enemies.length; i += 1) {
-        if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-        next = applyDamageToEnemy(next, i, curActor, 1.25, {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, i, actorNow, 1.25, {
           vfx: 'aoe',
           skillName: skill.name,
           skillApCost: skillSlot,
@@ -2856,10 +2876,11 @@ export function swapActivePositions(
     text: `${idxB === 0 ? '🛡新前卫' : '站位调整'}`,
     color: '#6be0ff',
   });
+  const frontId = (active.find((a) => !a.ko) ?? active[0]).id;
   return pushLog(
     next,
     'player',
-    `调整出战站位：${IDOL_MAP[active[idxB].id].name} 与 ${IDOL_MAP[active[idxA].id].name} 互换位置（当前前卫：${IDOL_MAP[active[0].id].name}）`,
+    `调整出战站位：${IDOL_MAP[active[idxB].id].name} 与 ${IDOL_MAP[active[idxA].id].name} 互换位置（当前前卫：${IDOL_MAP[frontId].name}）`,
     '#6be0ff',
   );
 }
@@ -3405,11 +3426,12 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
       vfx: 'beam',
       skillName: burstName,
     });
-    const allies = next.active.filter((a) => !a.ko && a.id !== 'megumi').slice(0, 2);
-    for (const ally of allies) {
+    const allyIds = next.active.filter((a) => !a.ko && a.id !== 'megumi').slice(0, 2).map((a) => a.id);
+    for (const allyId of allyIds) {
       if (next.status !== 'ongoing') break;
-      if (!next.active.some((a) => a.id === ally.id && !a.ko)) continue;
-      next = runCoopFollowUp(next, getTargetEnemyIndex(next), ally, 0.9 * relicMult, {
+      const liveAlly = next.active.find((a) => a.id === allyId && !a.ko);
+      if (!liveAlly) continue;
+      next = runCoopFollowUp(next, getTargetEnemyIndex(next), liveAlly, 0.9 * relicMult, {
         forceCrit: true,
         vfx: 'slash',
         skillName: '苍穹协同追击',
@@ -3862,7 +3884,7 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
         ? {
             ...e,
             intentIndex: nextIdx,
-            currentIntent: scaleEnemyIntent(cfg.intents[nextIdx], enemy.configId, next.difficulty),
+            currentIntent: scaleEnemyIntent(cfg.intents[nextIdx], enemy.configId, next.difficulty, next.act),
             armor: e.armor + earlyChargeBarrier,
             chargeInterruptHits:
               enemy.currentIntent.type === 'charge' && cfg.intents[nextIdx].type === 'charged_ult'
@@ -3921,12 +3943,13 @@ export function beginNextPlayerTurn(state: BattleState): BattleState {
     workingState = healSingleIdol(workingState, 'lowest', 0.08, 'tomoka', 0, 1);
   }
 
+  const frontIdx = workingState.active.findIndex((a) => !a.ko);
   const active = workingState.active.map((a, idx) => {
     if (a.ko) return a;
     const udonBonus = benchIds.includes('shizuka') && IDOL_MAP[a.id].specialty === 'vocal' ? 10 : 0;
     const decayedShield = Math.floor(a.shield * shieldKeepRatio);
-    const hairpinShield = idx === 0 && workingState.relicIds.includes('mirai_hairpin') ? scaleShield(workingState, 14) : 0;
-    const kotohaShield = idx === 0 && benchIds.includes('kotoha') ? scaleShield(workingState, 16) : 0;
+    const hairpinShield = idx === frontIdx && workingState.relicIds.includes('mirai_hairpin') ? scaleShield(workingState, 14) : 0;
+    const kotohaShield = idx === frontIdx && benchIds.includes('kotoha') ? scaleShield(workingState, 16) : 0;
     const nextTempTurns = Math.max(0, a.tempAtkBuffTurns - 1);
     return {
       ...a,

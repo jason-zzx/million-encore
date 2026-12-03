@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { ACT_MAP } from '../../data/acts';
 import { ENEMY_MAP } from '../../data/enemies';
 import { IDOL_MAP } from '../../data/idols';
 import {
@@ -790,13 +791,14 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     const afterDear1 = useIdolSkill({ ...bKoDear1, resonanceTrack: [], partyNextCrit: true }, 'konomi', 2); // 30% of 200 = 60G -> +20%
     const dear1Dmg =
       bKoDear1.enemies[0].hp + bKoDear1.enemies[0].armor - (afterDear1.enemies[0].hp + afterDear1.enemies[0].armor);
+    const bKoDear3 = createBattleState(koRun, ['boss_chupacabra']);
     const afterDear3 = useIdolSkill(
-      { ...createBattleState(koRun, ['boss_chupacabra']), resonanceTrack: [], partyNextCrit: true },
+      { ...bKoDear3, resonanceTrack: [], partyNextCrit: true },
       'konomi',
       2,
     ); // 60% of 200 = 120G -> +40% (and higher star3 ATK)
     const dear3Dmg =
-      bKo.enemies[0].hp + bKo.enemies[0].armor - (afterDear3.enemies[0].hp + afterDear3.enemies[0].armor);
+      bKoDear3.enemies[0].hp + bKoDear3.enemies[0].armor - (afterDear3.enemies[0].hp + afterDear3.enemies[0].armor);
     expect(dear3Dmg).toBeGreaterThan(dear1Dmg);
 
     // 7. Interrupt resistance after 1st stun (needs armor === 0 or 2 interrupt hits)
@@ -1400,5 +1402,152 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     bDaRes = resolveResonanceIfFull({ ...bDaRes, resonanceTrack: ['dance', 'dance', 'dance'] });
     const daEv2 = bDaRes.events.filter((e) => e.resonanceType === 'da3')[1];
     expect(daEv2?.subtitle).toBe('回复 +1 AP & 赋予全体出战偶像灵巧闪避！');
+  });
+
+  it('fixes mismatch resonance procs, KO frontline fallback, Act 4 enemy scaling, dead-charge Tsumugi aura, neighbor fallback, and mid-skill ATK refresh', () => {
+    // 1. Non-matching 3-note track (Vo+Vo+Da) clears without triggering resonance relics/synergies/bench/stats
+    const mismatchRun = makeTestRun(
+      ['kotoha', 'megumi', 'elena', 'miya', 'mirai'],
+      ['julia'],
+    );
+    mismatchRun.relicIds = ['unfinished_score', 'theater_spotlight'];
+    let bMismatch = createBattleState(mismatchRun, ['boss_chupacabra']);
+    const preAtk = bMismatch.active[0].atkBuffPct;
+    const preShield = bMismatch.active[0].shield;
+    const preEnemyHp = bMismatch.enemies[0].hp;
+    bMismatch = resolveResonanceIfFull({
+      ...bMismatch,
+      resonanceTrack: ['vocal', 'vocal', 'dance'],
+    });
+    expect(bMismatch.resonanceTrack).toEqual([]);
+    expect(bMismatch.resonancesThisBattle).toBe(0);
+    expect(bMismatch.active[0].atkBuffPct).toBe(preAtk);
+    expect(bMismatch.active[0].shield).toBe(preShield);
+    expect(bMismatch.enemies[0].hp).toBe(preEnemyHp);
+    expect(bMismatch.events.some((e) => e.kind === 'resonance')).toBe(false);
+
+    // 2. Dead active[0] falls back to first living frontline idol for Da*3 evade & mirai_hairpin shield
+    const frontRun = makeTestRun(['mirai', 'emily', 'shizuka']);
+    frontRun.relicIds = ['mirai_hairpin'];
+    let bFront = createBattleState(frontRun, ['boss_chupacabra']);
+    bFront = {
+      ...bFront,
+      active: bFront.active.map((a, i) =>
+        i === 0 ? { ...a, hp: 0, ko: true, shield: 0, evadeCharges: 0 } : { ...a, shield: 0, evadeCharges: 0 },
+      ),
+      resonanceTrack: ['dance', 'dance', 'dance'],
+    };
+    bFront = resolveResonanceIfFull(bFront);
+    expect(bFront.active[0].evadeCharges).toBe(0);
+    expect(bFront.active[1].evadeCharges).toBe(1);
+    bFront = beginNextPlayerTurn(bFront);
+    expect(bFront.active[0].shield).toBe(0);
+    expect(bFront.active[1].shield).toBe(14);
+
+    // 4. Act 4 eliteEncounters contains akane_doll_mk2 (not mobEncounters) and death_chuppa scales with Act 4
+    expect(ACT_MAP[4].mobEncounters.some((enc) => enc.includes('akane_doll_mk2'))).toBe(false);
+    expect(ACT_MAP[4].eliteEncounters.some((enc) => enc.includes('akane_doll_mk2'))).toBe(true);
+    const act4Run = makeTestRun(['mirai', 'shizuka', 'tsubasa'], [], 'million_mix');
+    act4Run.act = 4;
+    let bAct4 = createBattleState(act4Run, ['death_chuppa']);
+    const act4Preview = getScaledEnemyPreview('death_chuppa', 'million_mix', 4);
+    expect(bAct4.enemies[0].maxHp).toBe(act4Preview.maxHp);
+    expect(bAct4.enemies[0].maxHp).toBe(Math.round(ENEMY_MAP.death_chuppa.maxHp * 1.48));
+    bAct4 = executeEnemyStep(bAct4, 0);
+    expect(bAct4.enemies[0].currentIntent.power).toBe(act4Preview.intents[1].power);
+
+    // 5. Tsumugi bench aura ignores dead charging enemies
+    const tsuRun = makeTestRun(['mirai', 'shizuka', 'kotoha'], ['tsumugi']);
+    const tsuBase = createBattleState(tsuRun, ['boss_chupacabra', 'akane_doll']);
+    const cleanHit = useIdolSkill(
+      { ...tsuBase, resonanceTrack: [], partyNextCrit: true },
+      'mirai',
+      1,
+      tsuBase.enemies[1].uid,
+    );
+    const deadChargerState = {
+      ...tsuBase,
+      resonanceTrack: [] as typeof tsuBase.resonanceTrack,
+      partyNextCrit: true,
+      enemies: tsuBase.enemies.map((e, i) =>
+        i === 0
+          ? { ...e, hp: 0, currentIntent: { type: 'charge' as const, label: '蓄力中' } }
+          : e,
+      ),
+    };
+    const afterDeadCharger = useIdolSkill(deadChargerState, 'mirai', 1, deadChargerState.enemies[1].uid);
+    const cleanDmg = tsuBase.enemies[1].armor - cleanHit.enemies[1].armor;
+    const deadChargerDmg = deadChargerState.enemies[1].armor - afterDeadCharger.enemies[1].armor;
+    expect(deadChargerDmg).toBe(cleanDmg);
+
+    // 7. Neighbor fallback when primary neighbor is KO'd
+    const kotohaBase = createBattleState(makeTestRun(['mirai', 'kotoha', 'umi']), ['boss_chupacabra']);
+    const bKotohaFb = useIdolSkill(
+      {
+        ...kotohaBase,
+        active: kotohaBase.active.map((a, i) =>
+          i === 0 ? { ...a, hp: 0, ko: true } : i === 1 ? { ...a, shield: 20 } : a,
+        ),
+      },
+      'kotoha',
+      2,
+    );
+    expect(bKotohaFb.events.some((e) => e.actorId === 'umi')).toBe(true);
+
+    const bMiraiBase = createBattleState(makeTestRun(['umi', 'mirai', 'kotoha']), ['boss_chupacabra']);
+    const bMiraiFb = useIdolSkill(
+      {
+        ...bMiraiBase,
+        active: bMiraiBase.active.map((a, i) => (i === 2 ? { ...a, hp: 0, ko: true } : a)),
+      },
+      'mirai',
+      1,
+    );
+    expect(bMiraiFb.active[0].tempAtkBuffPct).toBe(20);
+
+    const bJulBase = createBattleState(makeTestRun(['mirai', 'julia', 'umi']), ['boss_chupacabra']);
+    const bJulFb = useIdolSkill(
+      {
+        ...bJulBase,
+        active: bJulBase.active.map((a, i) =>
+          i === 0 ? { ...a, hp: 0, ko: true } : i === 1 ? { ...a, stars: 3 } : a,
+        ),
+      },
+      'julia',
+      2,
+    );
+    expect(bJulFb.events.some((e) => e.actorId === 'umi')).toBe(true);
+    expect(bJulFb.active[2].nextCritGuaranteed).toBe(true);
+
+    // 8. Matsuri S2 uses post-shield Decided +3% ATK, and Megumi burst 2nd ally sees 1st ally's coop buffs
+    const matDecRun = makeTestRun(['matsuri', 'konomi', 'shizuka']);
+    matDecRun.relicIds = [];
+    const bMatBase = createBattleState(matDecRun, ['boss_chupacabra']);
+    const bMatLive = useIdolSkill({ ...bMatBase, partyNextCrit: true }, 'matsuri', 2);
+    const matExpectedDmg = Math.round(bMatBase.active[0].atk * 1.25 * 1.03 * 1.5);
+    const matActualDmg =
+      bMatBase.enemies[0].hp + bMatBase.enemies[0].armor - (bMatLive.enemies[0].hp + bMatLive.enemies[0].armor);
+    expect(matActualDmg).toBe(matExpectedDmg);
+
+    const megBurstRun = makeTestRun(
+      ['megumi', 'kotoha', 'tamaki'],
+      ['umi', 'miya'],
+      'million_mix',
+    );
+    megBurstRun.relicIds = [];
+    let bMegBurst = createBattleState(megBurstRun, ['boss_million_phantom']);
+    bMegBurst = {
+      ...bMegBurst,
+      encoreGauge: 100,
+      enemies: bMegBurst.enemies.map((e) => ({ ...e, hp: 99999, maxHp: 99999 })),
+    };
+    bMegBurst = usePersonalBurst(bMegBurst, 'megumi');
+    // 1st coop (kotoha) triggers Umi bench (+10% tempAtk) & Burning Girl (+4% permAtk),
+    // so 2nd coop (tamaki) hits with +29% ATK (15% Pr-2 + 14% coop buffs) instead of +15%.
+    const tamakiEvent = bMegBurst.events.filter((e) => e.actorId === 'tamaki')[0];
+    const tamakiDmg = parseInt(tamakiEvent.text.replace(/\D/g, ''), 10);
+    const tamakiAtk = bMegBurst.active[2].atk;
+    const expectedTamakiBoostedDmg = Math.round(tamakiAtk * 0.9 * 1.2 * 1.29 * 1.5);
+    expect(tamakiDmg).toBe(expectedTamakiBoostedDmg);
   });
 });

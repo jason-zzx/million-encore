@@ -78,6 +78,7 @@ export const THEATER_EVENTS: TheaterEventConfig[] = [
       {
         id: 'draw_card',
         label: '抽取中间的神秘暗牌',
+        hasRisk: true,
         effectSummary: '随机获得 1 件未持有的遗物。',
         outcomeSummary: '魔术成功！从牌背变出了以下遗物：',
         effectKey: 'gain_relic_only',

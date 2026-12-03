@@ -916,32 +916,34 @@ export function App() {
     enterNodeDirect(run, node);
   };
 
-  const claimSuddenBonusAndProceed = () => {
+  const claimSuddenBonusAndProceed = (skipReward = false) => {
     if (!run || activeEncounter?.kind !== 'sudden') return;
     const suddenBonus = SUDDEN_BONUSES.find((b) => b.id === activeEncounter.bonusId);
     const suddenNode = run.map.layers.flat().find((n) => n.id === activeEncounter.nodeId && !n.cleared);
     if (!suddenBonus || !suddenNode) return;
     let nextRun = { ...run };
-    if (suddenBonus.effectKey === 'bonus_gold_and_card') {
-      nextRun.funds += 55;
-      nextRun = addCardsToRunWithOverflow(nextRun, ['encore_overdrive'], '突发惊喜补给');
-    } else if (suddenBonus.effectKey === 'bonus_relic') {
-      if (activeEncounter.rolledRelicId) {
-        nextRun = applyRelicAcquisitionToRun(nextRun, activeEncounter.rolledRelicId);
-      } else {
-        nextRun.funds += 60;
+    if (!skipReward) {
+      if (suddenBonus.effectKey === 'bonus_gold_and_card') {
+        nextRun.funds += 55;
+        nextRun = addCardsToRunWithOverflow(nextRun, ['encore_overdrive'], '突发惊喜补给');
+      } else if (suddenBonus.effectKey === 'bonus_relic') {
+        if (activeEncounter.rolledRelicId) {
+          nextRun = applyRelicAcquisitionToRun(nextRun, activeEncounter.rolledRelicId);
+        } else {
+          nextRun.funds += 60;
+        }
+      } else if (suddenBonus.effectKey === 'bonus_heal_and_atk') {
+        const nextRoster = { ...nextRun.roster };
+        for (const id of Object.keys(nextRoster) as IdolId[]) {
+          const e = nextRoster[id];
+          nextRoster[id] = {
+            ...e,
+            hp: Math.min(e.maxHp, e.hp + Math.round(e.maxHp * 0.3)),
+            bonusAtk: e.bonusAtk + 3,
+          };
+        }
+        nextRun.roster = nextRoster;
       }
-    } else if (suddenBonus.effectKey === 'bonus_heal_and_atk') {
-      const nextRoster = { ...nextRun.roster };
-      for (const id of Object.keys(nextRoster) as IdolId[]) {
-        const e = nextRoster[id];
-        nextRoster[id] = {
-          ...e,
-          hp: Math.min(e.maxHp, e.hp + Math.round(e.maxHp * 0.3)),
-          bonusAtk: e.bonusAtk + 3,
-        };
-      }
-      nextRun.roster = nextRoster;
     }
 
     const layers = nextRun.map.layers.map((layer) =>
@@ -1260,6 +1262,7 @@ export function App() {
     };
 
     clearScheduledTimers();
+    setStageAlertCutIn(null);
     setReorderMode(false);
     setReorderSourceId(null);
     setBattlePhase('cutin');
@@ -1299,6 +1302,7 @@ export function App() {
     const startBattle = battleRef.current;
     if (!startBattle || battlePhase !== 'player' || startBattle.status !== 'ongoing') return;
     clearScheduledTimers();
+    setStageAlertCutIn(null);
     setReorderMode(false);
     setReorderSourceId(null);
     setBattlePhase('enemy_turn');
@@ -1444,6 +1448,7 @@ export function App() {
     () => (battle ? [...battle.active].reverse() : []),
     [battle],
   );
+  const frontBattleIdolId = battle?.active.find((a) => !a.ko)?.id ?? battle?.active[0]?.id;
 
   // Konomi's shop discount is a bench aura — active when she sits on bench
   const hasKonomiDiscount = Boolean(run && run.benchOrder.includes('konomi'));
@@ -2518,7 +2523,7 @@ export function App() {
               <div className="active-idol-tabs">
                 {visualBattleIdols.map((idol) => {
                   const cfg = IDOL_MAP[idol.id];
-                  const isFront = idol.id === battle.active[0]?.id;
+                  const isFront = idol.id === frontBattleIdolId;
                   const isReSrc = reorderMode && reorderSourceId === idol.id;
                   const hpPct = Math.max(0, Math.min(100, Math.round((idol.hp / Math.max(1, idol.maxHp)) * 100)));
                   return (
@@ -3059,7 +3064,9 @@ export function App() {
                       </button>
                       <div className="recruit-info-col">
                         <strong>{rel.name}</strong>
-                        <span className="pixel-tag">{rel.rarity === 'rare' ? '稀有遗物' : '剧场遗物'}</span>
+                        <span className={`pixel-tag ${rel.rarity === 'cursed' ? 'tag-cursed' : ''}`}>
+                          {rel.rarity === 'cursed' ? '双刃遗物' : rel.rarity === 'rare' ? '稀有遗物' : '剧场遗物'}
+                        </span>
                         <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}><KeywordText text={rel.summary} /></span>
                       </div>
                       <button
@@ -3652,10 +3659,13 @@ export function App() {
                   if (fixedRid && run.relicIds.includes(fixedRid)) {
                     dupInfo = { relicName: RELIC_MAP[fixedRid].name, goldAmount: 60 };
                   } else if (
-                    (ch.effectKey === 'relic_for_10_hp' ||
-                      ch.effectKey === 'gain_relic_only' ||
-                      ch.effectKey === 'pay_25_random_relic') &&
-                    RELICS.filter((r) => !run.relicIds.includes(r.id) && r.rarity !== 'starter').length === 0
+                    ['relic_for_10_hp', 'gain_relic_only', 'pay_25_random_relic'].includes(ch.effectKey) &&
+                    !RELICS.some(
+                      (r) =>
+                        !run.relicIds.includes(r.id) &&
+                        r.rarity !== 'starter' &&
+                        (ch.effectKey !== 'pay_25_random_relic' || r.rarity !== 'cursed'),
+                    )
                   ) {
                     dupInfo = { relicName: '全部常规遗物', goldAmount: 70 };
                   }
@@ -3676,9 +3686,12 @@ export function App() {
                       }
                     };
 
-                    const grantRandomRelic = () => {
+                    const grantRandomRelic = (excludeCursed = false) => {
                       const unowned = RELICS.filter(
-                        (r) => !nextRun.relicIds.includes(r.id) && r.rarity !== 'starter',
+                        (r) =>
+                          !nextRun.relicIds.includes(r.id) &&
+                          r.rarity !== 'starter' &&
+                          (!excludeCursed || r.rarity !== 'cursed'),
                       );
                       if (unowned.length > 0) {
                         const pick = unowned[Math.floor(Math.random() * unowned.length)];
@@ -3812,7 +3825,7 @@ export function App() {
                       grantRelicById('twins_prank_spring');
                     } else if (ch.effectKey === 'pay_25_random_relic') {
                       nextRun = spendGold(nextRun, 25);
-                      grantRandomRelic();
+                      grantRandomRelic(true);
                     }
 
                     updateRun({
@@ -4255,7 +4268,14 @@ export function App() {
                     />
                   </button>
                   <div>
-                    <strong>{RELIC_MAP[activeEncounter.rolledRelicId].name}</strong>
+                    <strong>
+                      {RELIC_MAP[activeEncounter.rolledRelicId].name}
+                      {RELIC_MAP[activeEncounter.rolledRelicId].rarity === 'cursed' && (
+                        <span className="pixel-tag tag-cursed" style={{ marginLeft: 6 }}>
+                          双刃遗物
+                        </span>
+                      )}
+                    </strong>
                     <div style={{ fontSize: 12, color: 'var(--ink-muted)' }}>
                       <KeywordText text={RELIC_MAP[activeEncounter.rolledRelicId].summary} />
                     </div>
@@ -4266,10 +4286,26 @@ export function App() {
                 <div style={{ marginTop: 6, fontSize: 12 }}>遗物已集齐，改为发放 +60G！</div>
               )}
             </div>
-            <button type="button" className="pixel-btn pixel-btn-primary" onClick={claimSuddenBonusAndProceed}>
-              <span>收下惊喜，继续前进</span>
-              <GameIcon name="play" size={12} />
-            </button>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-primary"
+                style={{ flex: 1 }}
+                onClick={() => claimSuddenBonusAndProceed(false)}
+              >
+                <span>收下惊喜，继续前进</span>
+                <GameIcon name="play" size={12} />
+              </button>
+              {suddenBonus.effectKey === 'bonus_relic' && activeEncounter.rolledRelicId && (
+                <button
+                  type="button"
+                  className="pixel-btn"
+                  onClick={() => claimSuddenBonusAndProceed(true)}
+                >
+                  跳过遗物，直接前进
+                </button>
+              )}
+            </div>
           </div>
         </div>
         );
@@ -4449,6 +4485,7 @@ export function App() {
         <EnemyDetailModal
           enemyId={inspectEnemyId}
           difficulty={screen !== 'title' && screen !== 'setup' && run ? run.difficulty : difficulty}
+          act={screen === 'battle' && battle ? battle.act : undefined}
           onClose={() => setInspectEnemyId(null)}
         />
       )}
