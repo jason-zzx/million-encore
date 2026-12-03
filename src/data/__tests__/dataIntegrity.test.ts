@@ -18,8 +18,8 @@ import { ATLAS_FRAMES, ATLAS_PAGES, type SpriteId } from '../atlasManifest.gener
 import { CARD_MAP, TACTICAL_CARDS } from '../cards';
 import { ENEMIES, ENEMY_MAP } from '../enemies';
 import { THEATER_EVENTS } from '../events';
-import { IDOLS, IDOL_MAP } from '../idols';
-import { RELICS, RELIC_MAP } from '../relics';
+import { getTodayBirthdayIdols, IDOL_BIRTHDAYS, IDOLS, IDOL_MAP } from '../idols';
+import { CATALOG_RELICS, OWNER_RELIC_MAP, RELICS, RELIC_MAP } from '../relics';
 import { SCENARIOS } from '../scenarios';
 import { STARTER_PACKS } from '../starters';
 import { buildStoryScene, getRescueDialogue, type StorySceneKey } from '../story';
@@ -133,8 +133,25 @@ describe('MILLION ENCORE! RPG Data & Asset Integrity', () => {
     }
 
     expect(TACTICAL_CARDS.length).toBeGreaterThanOrEqual(8);
-    expect(RELICS.length).toBeGreaterThanOrEqual(26);
-    expect(THEATER_EVENTS.length).toBeGreaterThanOrEqual(10);
+    expect(RELICS.length).toBeGreaterThanOrEqual(27);
+    expect(CATALOG_RELICS).toHaveLength(26);
+    expect(CATALOG_RELICS.every((r) => !r.hidden)).toBe(true);
+    expect(RELIC_MAP.p_business_card?.hidden).toBe(true);
+    expect(Object.keys(OWNER_RELIC_MAP)).toHaveLength(10);
+    for (const [rid, owner] of Object.entries(OWNER_RELIC_MAP)) {
+      expect(RELIC_MAP[rid]).toBeDefined();
+      expect(IDOL_MAP[owner.idolId]).toBeDefined();
+    }
+    expect(Object.keys(IDOL_BIRTHDAYS)).toHaveLength(21);
+    for (const idol of IDOLS) {
+      const bday = IDOL_BIRTHDAYS[idol.id];
+      expect(bday.month).toBeGreaterThanOrEqual(1);
+      expect(bday.month).toBeLessThanOrEqual(12);
+      expect(bday.day).toBeGreaterThanOrEqual(1);
+      expect(bday.day).toBeLessThanOrEqual(31);
+    }
+    expect(getTodayBirthdayIdols(new Date(2026, 5, 28))).toEqual(['mirai']);
+    expect(THEATER_EVENTS.length).toBeGreaterThanOrEqual(12);
 
     // Terminology consistency & canon villain cast checks
     for (const ev of THEATER_EVENTS) {

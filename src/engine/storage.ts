@@ -1,4 +1,5 @@
 import { SUDDEN_BONUSES, THEATER_EVENTS } from '../data/events';
+import { RELIC_MAP } from '../data/relics';
 import type { AudioMode, BattleState, IdolId, MetaSaveData, RunState } from '../types/game';
 
 const RUN_STORAGE_KEY = 'million_encore_active_run_v1';
@@ -39,11 +40,14 @@ export function settleRunToMeta(
       ...(run.triggeredUnitIds ?? []),
       ...(options.battle?.activeUnitIds ?? []),
     ]),
-    seenRelics: mergeUnique(meta.seenRelics, run.relicIds),
+    seenRelics: mergeUnique(
+      meta.seenRelics,
+      run.relicIds.filter((id) => !RELIC_MAP[id]?.hidden),
+    ),
     seenCards: mergeUnique(meta.seenCards, [...(run.seenCardIds ?? []), ...run.pocketCards]),
     defeatedEnemies: mergeUnique(meta.defeatedEnemies, [
       ...(run.defeatedEnemyIds ?? []),
-      ...(options.battle?.enemies.filter((e) => e.hp <= 0).map((e) => e.configId) ?? []),
+      ...(options.battle?.enemies.filter((e) => e.hp <= 0 && !e.escaped).map((e) => e.configId) ?? []),
     ]),
   };
 }

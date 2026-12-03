@@ -1225,6 +1225,35 @@ class TheaterAudioEngine {
     });
   }
 
+  playButterflyReveal(): void {
+    const s = this.readySfx('butterfly_reveal', 350);
+    if (!s) return;
+    this.duckBgm(1300);
+    const notes = [72, 76, 79, 83, 86, 91, 96];
+    notes.forEach((m, i) => {
+      this.tone(s.bus, s.t + i * 0.055, {
+        wave: i >= 4 ? 'sine' : 'triangle',
+        freq: midiToHz(m),
+        dur: i === notes.length - 1 ? 0.5 : 0.22,
+        gain: 0.16,
+      });
+    });
+  }
+
+  playLuckyTrigger(): void {
+    const s = this.readySfx('lucky_trigger', 220);
+    if (!s) return;
+    [84, 88, 96].forEach((m, i) => {
+      this.tone(s.bus, s.t + i * 0.055, {
+        wave: 'square',
+        freq: midiToHz(m),
+        dur: i === 2 ? 0.22 : 0.09,
+        gain: 0.11,
+        cutoff: 3200,
+      });
+    });
+  }
+
   playEncoreReady(tier: 50 | 100): void {
     const s = this.readySfx(`encore_${tier}`, 250);
     if (!s) return;

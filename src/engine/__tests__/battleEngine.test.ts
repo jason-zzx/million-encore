@@ -596,8 +596,8 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     const tinRun = makeTestRun(['momoko', 'iku', 'tamaki']);
     tinRun.relicIds = ['tintme_picture_book'];
     let bTin = createBattleState(tinRun, ['boss_chupacabra']);
-    bTin = useIdolSkill(bTin, 'tamaki', 1); // base 8 + 6 book = 14 * 1.25 (TIntMe!, only 1 Angel) = 18
-    expect(bTin.encoreGauge).toBe(18);
+    bTin = useIdolSkill(bTin, 'tamaki', 1); // base 8 + 6 book = 14 * 1.25 (TIntMe!, only 1 Angel) = 18 (+16 if 10% crit deals exact 39)
+    expect(bTin.encoreGauge).toBe(bTin.lucky39Used ? 34 : 18);
     bTin = { ...bTin, encoreGauge: 100 };
     bTin = useUnitUltimate(bTin, 'tintme');
     expect(bTin.active[0].atkBuffPct).toBe(12);
@@ -1671,5 +1671,199 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     for (const nextId of chosenL1.nextIds) {
       expect(futureAfterL1.has(nextId)).toBe(true);
     }
+  });
+
+  it('triggers all 10 owner-relic start-of-battle bonuses cleanly', () => {
+    const run = makeTestRun(
+      ['yuriko', 'mirai', 'matsuri', 'shizuka', 'julia'],
+      ['tsumugi', 'anna', 'momoko'],
+    );
+    run.relicIds = [
+      'mirai_hairpin',
+      'yuriko_glasses',
+      'marshmallow_jar',
+      'udon_bowl',
+      'unfinished_score',
+      'tsumugi_kimono_ribbon',
+      'anna_handheld',
+      'momoko_step_stool',
+    ];
+    const b1 = createBattleState(run, ['akane_doll']);
+    expect(b1.encoreGauge).toBe(18);
+    expect(b1.active.find((a) => a.id === 'yuriko')?.nextCritGuaranteed).toBe(true);
+    expect(b1.active.find((a) => a.id === 'mirai')?.shield).toBe(38);
+    expect(b1.active.find((a) => a.id === 'shizuka')?.swordStacks).toBe(1);
+    // team_8th partial 3/5 (+10) + unfinished_score owner bonus (+8) = 18
+    expect(b1.active.find((a) => a.id === 'julia')?.atkBuffPct).toBe(18);
+    expect(b1.bench.find((b) => b.id === 'tsumugi')?.marks).toBe(1);
+    expect(b1.bench.find((b) => b.id === 'anna')?.vividOn).toBe(true);
+
+    const run2 = makeTestRun(['momoko', 'umi', 'tomoka'], []);
+    run2.relicIds = ['momoko_step_stool', 'umi_ballet_shoes', 'tomoka_sky_fan'];
+    const b2 = createBattleState(run2, ['akane_doll']);
+    expect(b2.active.find((a) => a.id === 'momoko')?.shield).toBe(28);
+    expect(b2.active.find((a) => a.id === 'umi')?.evadeCharges).toBe(1);
+    expect(b2.enemies[0].weakTurns).toBe(1);
+  });
+
+  it('p_business_card prevents first lethal KO per battle at 76 HP + 39 shield', () => {
+    const run = makeTestRun(['mirai', 'shizuka'], ['tsubasa']);
+    run.relicIds = ['p_business_card'];
+    let battle = createBattleState(run, ['akane_doll']);
+    battle = {
+      ...battle,
+      active: battle.active.map((a, i) => (i === 0 ? { ...a, hp: 40, shield: 0, def: 0 } : a)),
+      enemies: [
+        {
+          ...battle.enemies[0],
+          weakTurns: 0,
+          currentIntent: { type: 'attack', label: '致命打击', power: 300 },
+        },
+      ],
+    };
+
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.pCardSaveUsed).toBe(true);
+    expect(battle.active[0].id).toBe('mirai');
+    expect(battle.active[0].ko).toBe(false);
+    expect(battle.active[0].hp).toBe(76);
+    expect(battle.active[0].shield).toBe(39);
+
+    // Second lethal hit in the same battle is NOT saved
+    battle = {
+      ...battle,
+      active: battle.active.map((a, i) => (i === 0 ? { ...a, hp: 30, shield: 0, def: 0 } : a)),
+      enemies: [
+        {
+          ...battle.enemies[0],
+          weakTurns: 0,
+          currentIntent: { type: 'attack', label: '二次打击', power: 300 },
+        },
+      ],
+    };
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.active[0].id).toBe('tsubasa');
+    expect(battle.bench[0].id).toBe('mirai');
+    expect(battle.bench[0].ko).toBe(true);
+  });
+
+  it('triggers 765 and 39 lucky numbers at most once each per battle', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'kotoha'], []);
+    run.relicIds = [];
+    let battle = createBattleState(run, ['akane_doll']);
+    const startFunds = battle.fundsSnapshot;
+    battle = {
+      ...battle,
+      encoreGauge: 0,
+      active: battle.active.map((a, i) =>
+        i === 0 ? { ...a, maxHp: 3000, hp: 3000, shield: 0, def: 0 } : a,
+      ),
+      enemies: [
+        {
+          ...battle.enemies[0],
+          weakTurns: 0,
+          currentIntent: { type: 'attack', label: '765击', power: 765 },
+        },
+      ],
+    };
+
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.lucky765Used).toBe(true);
+    expect(battle.fundsSnapshot).toBe(startFunds + 39);
+
+    // Second 765 hit must not grant +39G again
+    battle = {
+      ...battle,
+      enemies: [
+        {
+          ...battle.enemies[0],
+          weakTurns: 0,
+          currentIntent: { type: 'attack', label: '765再击', power: 765 },
+        },
+      ],
+    };
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.fundsSnapshot).toBe(startFunds + 39);
+
+    // 39 lucky number grants +13% Encore once
+    battle = {
+      ...battle,
+      enemies: [
+        {
+          ...battle.enemies[0],
+          weakTurns: 0,
+          currentIntent: { type: 'attack', label: '39击', power: 39 },
+        },
+      ],
+    };
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.lucky39Used).toBe(true);
+    expect(battle.encoreGauge).toBe(13);
+
+    battle = {
+      ...battle,
+      enemies: [
+        {
+          ...battle.enemies[0],
+          weakTurns: 0,
+          currentIntent: { type: 'attack', label: '390击', power: 390 },
+        },
+      ],
+    };
+    battle = executeEnemyStep(battle, 0);
+    expect(battle.encoreGauge).toBe(13);
+  });
+
+  it('spawns Rainbow Chupacabra, escapes on turn 3 without reward, or marks rainbowDefeated on kill', () => {
+    const run = makeTestRun(['mirai', 'shizuka', 'tsubasa'], []);
+    run.relicIds = [];
+    let escapedBattle = createBattleState(run, ['akane_doll', 'mini_chupa'], {
+      rainbowSlotIndex: 1,
+    });
+    expect(escapedBattle.enemies[1].isRainbowRare).toBe(true);
+    expect(escapedBattle.enemies[1].name).toBe('虹色卓柏卡布拉');
+
+    // Defeat first enemy only, let Rainbow Chupacabra reach turn 3 and escape
+    escapedBattle = {
+      ...escapedBattle,
+      enemies: escapedBattle.enemies.map((e, i) => (i === 0 ? { ...e, hp: 0 } : e)),
+    };
+    escapedBattle = endPlayerTurn(escapedBattle);
+    expect(escapedBattle.enemies[1].escaped).toBe(false);
+    escapedBattle = endPlayerTurn(escapedBattle);
+    expect(escapedBattle.enemies[1].escaped).toBe(false);
+    escapedBattle = endPlayerTurn(escapedBattle);
+    expect(escapedBattle.enemies[1].escaped).toBe(true);
+    expect(escapedBattle.status).toBe('victory');
+    expect(escapedBattle.enemies.some((e) => e.isRainbowRare && !e.escaped)).toBe(false);
+
+    const postEscapedRun = applyPostBattleToRoster(run, escapedBattle);
+    expect(postEscapedRun.stats.enemiesDefeated).toBe(1);
+    expect(postEscapedRun.funds).toBe(run.funds + ENEMY_MAP.akane_doll.goldReward);
+
+    // Now test defeating Rainbow Chupacabra directly
+    let killBattle = createBattleState(run, ['mini_chupa'], { rainbowSlotIndex: 0 });
+    killBattle = {
+      ...killBattle,
+      selectedEnemyUid: killBattle.enemies[0].uid,
+      enemies: killBattle.enemies.map((e) => ({ ...e, hp: 1, armor: 0 })),
+    };
+    killBattle = useIdolSkill(killBattle, 'mirai', 1);
+    expect(killBattle.status).toBe('victory');
+    expect(killBattle.enemies.some((e) => e.isRainbowRare && !e.escaped)).toBe(true);
+
+    // Act 3 scaling check for both Rainbow & Enraged Pond Chupacabra
+    const act3Run = { ...run, act: 3 as const };
+    const act3Mob = getScaledEnemyPreview('giroppon_golem', 'normal', 3);
+    const act3Elite = getScaledEnemyPreview('four_kings_shadow', 'normal', 3);
+    const act3Rainbow = createBattleState(act3Run, ['grimoire_mimic'], { rainbowSlotIndex: 0 });
+    expect(act3Rainbow.enemies[0].maxHp).toBeGreaterThan(act3Mob.maxHp);
+    expect(act3Rainbow.enemies[0].flavorBio).toBeTruthy();
+
+    const act3Pond = createBattleState(act3Run, ['mini_chupa'], { battleSource: 'event_fishing' });
+    expect(act3Pond.enemies[0].tier).toBe('elite');
+    expect(act3Pond.enemies[0].maxHp).toBeGreaterThan(act3Elite.maxHp);
+    expect(act3Pond.enemies[0].customIntents).toHaveLength(4);
+    expect(act3Pond.enemies[0].flavorBio).toBeTruthy();
   });
 });

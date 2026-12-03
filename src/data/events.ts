@@ -230,6 +230,56 @@ export const THEATER_EVENTS: TheaterEventConfig[] = [
       },
     ],
   },
+  // ===== RARE THEATER EVENTS (~8% chance) =====
+  {
+    id: 'ev_pond_fishing',
+    title: '剧场秘境池塘的传说垂钓',
+    speakerId: 'mizuki',
+    isRare: true,
+    dialogue:
+      '这里竟然藏着和剧场深处一模一样的秘境池塘…なんです。水面下似乎有金色反光，不过据说也有概率钓到极其暴躁的大家伙。',
+    choices: [
+      {
+        id: 'cast_golden_rod',
+        label: '甩出金色鱼竿！',
+        hasRisk: true,
+        effectSummary: '70% 钓到 1 件随机稀有遗物与 +45G；30% 钓出池塘暴怒卓柏卡布拉迎战（胜后掉落稀有遗物 3 选 1 与 +55G）。',
+        outcomeSummary: '金色鱼线瞬间绷直——',
+        effectKey: 'pond_legendary_fishing',
+      },
+      {
+        id: 'feed_pond_fish',
+        label: '在池畔稍作歇息并整理补给',
+        effectSummary: '全队回复 30% 生命，并获得 1 张随机战术锦囊。',
+        outcomeSummary: '池塘微风拂面，全队恢复状态并收好补给锦囊！',
+        effectKey: 'pond_safe_rest',
+      },
+    ],
+  },
+  {
+    id: 'ev_producer_card',
+    title: '时光缝隙里遗落的制作人名片',
+    speakerId: 'mirai',
+    isRare: true,
+    dialogue:
+      '咦？制作人你看，剧本页脚夹着一张闪着三色金边的「765PRO 制作人名片」！背面好像还写着“无论何时都要守护大家的笑容”呢♪',
+    choices: [
+      {
+        id: 'claim_p_card',
+        label: '郑重收好「制作人的名片」',
+        effectSummary: '获得隐藏稀有遗物「制作人的名片」：每战首挡致命伤（76HP+39盾），彩蝶反转概率翻倍。',
+        outcomeSummary: '将信赖与约定收入怀中，获得了隐藏遗物：',
+        effectKey: 'secret_p_business_card',
+      },
+      {
+        id: 'leave_with_tip',
+        label: '整理遗落经费与应急干粮',
+        effectSummary: '获得 +76G 并全队回复 20% 生命。',
+        outcomeSummary: '收下了 +76G 备用经费，全员状态轻快回升！',
+        effectKey: 'gain_funds_76',
+      },
+    ],
+  },
 ];
 
 export const SUDDEN_BONUSES: SuddenBonusConfig[] = [

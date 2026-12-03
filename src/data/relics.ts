@@ -1,4 +1,4 @@
-import type { RelicConfig } from '../types/game';
+import type { IdolId, RelicConfig } from '../types/game';
 
 export const RELICS: RelicConfig[] = [
   // ===== 4 Starter Relics =====
@@ -214,7 +214,33 @@ export const RELICS: RelicConfig[] = [
     effectKey: 'cursed_rush_contract',
     shopPrice: 110,
   },
+
+  // ===== Hidden Secret Relic (Excluded from Codex 100% Denominator & Standard Pools) =====
+  {
+    id: 'p_business_card',
+    name: '制作人的名片',
+    rarity: 'rare',
+    hidden: true,
+    summary: '每场战斗首次抵挡致命伤（保留 76 点生命并赋予 39 点护盾）；招募时「彩蝶反转」概率翻倍。',
+    effectKey: 'secret_p_business_card',
+    shopPrice: 0,
+  },
 ];
+
+export const CATALOG_RELICS: RelicConfig[] = RELICS.filter((r) => !r.hidden);
+
+export const OWNER_RELIC_MAP: Record<string, { idolId: IdolId; label: string }> = {
+  mirai_hairpin: { idolId: 'mirai', label: '未来开局额外 +15 护盾与 +6% Encore' },
+  yuriko_glasses: { idolId: 'yuriko', label: '百合子第 1 回合首招必定暴击' },
+  marshmallow_jar: { idolId: 'matsuri', label: '全队开局额外 +6 护盾与 +6% Encore' },
+  udon_bowl: { idolId: 'shizuka', label: '静香开局自带 1 层「剑气」' },
+  unfinished_score: { idolId: 'julia', label: '全队开局预叠 1 层共鸣攻 (+8%) 与 +6% Encore' },
+  tsumugi_kimono_ribbon: { idolId: 'tsumugi', label: '䌷开局额外自带 +1 层「和风印记」' },
+  anna_handheld: { idolId: 'anna', label: '杏奈开局直接以 ON 形态登场' },
+  momoko_step_stool: { idolId: 'momoko', label: '桃子开局自带 +20 护盾' },
+  umi_ballet_shoes: { idolId: 'umi', label: '海美开局自带 1 层「灵巧」' },
+  tomoka_sky_fan: { idolId: 'tomoka', label: '全队开局额外 +8 护盾，首名敌人 +1 回合虚弱' },
+};
 
 export const RELIC_MAP: Record<string, RelicConfig> = Object.fromEntries(
   RELICS.map((r) => [r.id, r]),

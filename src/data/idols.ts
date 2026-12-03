@@ -981,3 +981,36 @@ export const IDOLS: IdolConfig[] = [
 export const IDOL_MAP: Record<IdolId, IdolConfig> = Object.fromEntries(
   IDOLS.map((idol) => [idol.id, idol]),
 ) as Record<IdolId, IdolConfig>;
+
+export const IDOL_BIRTHDAYS: Record<IdolId, { month: number; day: number }> = {
+  emily: { month: 1, day: 8 },
+  mizuki: { month: 1, day: 27 },
+  matsuri: { month: 2, day: 4 },
+  yuriko: { month: 3, day: 18 },
+  kaori: { month: 3, day: 27 },
+  megumi: { month: 4, day: 15 },
+  miya: { month: 4, day: 24 },
+  tamaki: { month: 4, day: 29 },
+  tsumugi: { month: 5, day: 29 },
+  anna: { month: 5, day: 31 },
+  konomi: { month: 6, day: 12 },
+  mirai: { month: 6, day: 28 },
+  tsubasa: { month: 7, day: 30 },
+  umi: { month: 8, day: 10 },
+  shizuka: { month: 9, day: 14 },
+  julia: { month: 9, day: 26 },
+  kotoha: { month: 10, day: 5 },
+  elena: { month: 10, day: 26 },
+  momoko: { month: 11, day: 6 },
+  tomoka: { month: 11, day: 11 },
+  iku: { month: 12, day: 16 },
+};
+
+export function getTodayBirthdayIdols(now?: Date): IdolId[] {
+  const d = now ?? new Date();
+  const month = d.getMonth() + 1;
+  const day = d.getDate();
+  return (Object.keys(IDOL_BIRTHDAYS) as IdolId[]).filter(
+    (id) => IDOL_BIRTHDAYS[id].month === month && IDOL_BIRTHDAYS[id].day === day,
+  );
+}

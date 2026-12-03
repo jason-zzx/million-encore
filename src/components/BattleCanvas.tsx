@@ -4,7 +4,15 @@ import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
 import { audioEngine } from '../engine/audioEngine';
 import { getBossPhaseDmgMult } from '../engine/battleEngine';
-import type { BattleEvent, BattleState, EnemyId, IdolId, SpeedMode, VfxKind } from '../types/game';
+import type {
+  BattleEnemyState,
+  BattleEvent,
+  BattleState,
+  EnemyId,
+  IdolId,
+  SpeedMode,
+  VfxKind,
+} from '../types/game';
 import { drawSprite, preloadSprites } from '../utils/atlasRuntime';
 import { getCanvasHpTextColor, getHpBarColor } from '../utils/hpColor';
 import { useLongPress } from '../utils/longPress';
@@ -18,7 +26,7 @@ interface BattleCanvasProps {
   onSelectIdol: (idolId: IdolId) => void;
   onSelectEnemy: (enemyUid: string) => void;
   onInspectIdol?: (idolId: IdolId) => void;
-  onInspectEnemy?: (enemyId: EnemyId) => void;
+  onInspectEnemy?: (enemyId: EnemyId, liveEnemy?: BattleEnemyState) => void;
 }
 
 interface FloatingText {
@@ -248,6 +256,36 @@ export function BattleCanvas({
         ? idolBoundsRef.current.find((b) => b.idolId === ev.targetIdolId) ??
           lastKnownIdolBoundsRef.current.get(ev.targetIdolId)
         : undefined;
+
+      if (ev.subtitle === 'lucky') {
+        audioEngine.playLuckyTrigger();
+        const anchorX = targetEnemyBox?.cx ?? targetIdolBox?.cx ?? width * 0.5;
+        const anchorY = targetEnemyBox?.y ?? targetIdolBox?.y ?? height * 0.35;
+        floatingRef.current.push({
+          x: anchorX,
+          y: Math.max(24, anchorY - 10),
+          text: ev.text,
+          color: '#ffe15a',
+          big: true,
+          life: 105,
+          maxLife: 105,
+        });
+        for (let p = 0; p < 16; p += 1) {
+          const ang = (Math.PI * 2 * p) / 16;
+          const spd = 1.4 + Math.random() * 2.0;
+          particlesRef.current.push({
+            x: anchorX,
+            y: anchorY + 18,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 0.8,
+            color: p % 2 === 0 ? '#ffe15a' : '#ffffff',
+            size: 4,
+            life: 44,
+            maxLife: 44,
+          });
+        }
+        return;
+      }
 
       // KO collapse animation for defeated idol
       if (ev.kind === 'ko' && ev.targetIdolId) {
@@ -1096,6 +1134,29 @@ export function BattleCanvas({
           ctx.fillStyle = 'rgba(255, 255, 255, 0.42)';
           ctx.fillRect(drawX, drawY, baseSize, baseSize);
         }
+        if (enemy.isRainbowRare) {
+          const hue = (t * 140 + idx * 60) % 360;
+          ctx.save();
+          ctx.strokeStyle = `hsla(${hue}, 95%, 65%, 0.88)`;
+          ctx.lineWidth = 2.5;
+          traceRoundRect(drawX - 3, drawY - 3, baseSize + 6, baseSize + 6, 8);
+          ctx.stroke();
+          ctx.fillStyle = `hsla(${(hue + 90) % 360}, 95%, 68%, 0.16)`;
+          ctx.fillRect(drawX - 2, drawY - 2, baseSize + 4, baseSize + 4);
+          ctx.restore();
+          if (Math.random() < 0.18) {
+            particlesRef.current.push({
+              x: drawX + Math.random() * baseSize,
+              y: drawY + Math.random() * baseSize,
+              vx: (Math.random() - 0.5) * 0.8,
+              vy: -0.6 - Math.random() * 0.9,
+              color: `hsl(${Math.floor(Math.random() * 360)}, 95%, 70%)`,
+              size: 3,
+              life: 26,
+              maxLife: 26,
+            });
+          }
+        }
 
         // Next-Turn Enemy Intent Pill
         const intent = enemy.currentIntent;
@@ -1147,6 +1208,8 @@ export function BattleCanvas({
           }
         } else if (intent.type === 'stunned') {
           intentText = '✦ 失衡跳过';
+        } else if (intent.type === 'escape') {
+          intentText = '💨 溜之大吉！';
         } else {
           intentText = `⬇ 前卫 ${pwr}${modSuffix} · ${intent.label}`;
         }
@@ -1156,12 +1219,26 @@ export function BattleCanvas({
         const px = Math.round(Math.max(width * 0.47, Math.min(width - pillW - 6, cx - pillW / 2)));
         const py = Math.max(8, drawY - 22);
         traceRoundRect(px, py, pillW, 18, 5);
-        ctx.fillStyle = isDanger ? '#59102c' : intent.type === 'backline_attack' ? '#2e164c' : '#171336';
+        ctx.fillStyle =
+          intent.type === 'escape'
+            ? '#451a03'
+            : isDanger
+              ? '#59102c'
+              : intent.type === 'backline_attack'
+                ? '#2e164c'
+                : '#171336';
         ctx.fill();
-        ctx.strokeStyle = isDanger ? '#ff4d7d' : intent.type === 'backline_attack' ? '#c084fc' : '#6f67c9';
+        ctx.strokeStyle =
+          intent.type === 'escape'
+            ? '#fbbf24'
+            : isDanger
+              ? '#ff4d7d'
+              : intent.type === 'backline_attack'
+                ? '#c084fc'
+                : '#6f67c9';
         ctx.lineWidth = 1.5;
         ctx.stroke();
-        ctx.fillStyle = isDanger ? '#ffe15a' : '#f8faff';
+        ctx.fillStyle = isDanger || intent.type === 'escape' ? '#ffe15a' : '#f8faff';
         ctx.textAlign = 'center';
         ctx.fillText(intentText, px + pillW / 2, py + 13, pillW - 8);
 
@@ -1183,8 +1260,20 @@ export function BattleCanvas({
         ctx.fillText(`${displayHp}/${enemy.maxHp}`, cx, eby + 14);
 
         ctx.font = 'bold 10px sans-serif';
-        ctx.fillStyle = enemy.tier === 'boss' ? '#ffe15a' : enemy.tier === 'elite' ? '#e0b0ff' : '#d8dcff';
-        const tierPrefix = enemy.tier === 'boss' ? '👑 ' : enemy.tier === 'elite' ? '★ ' : '';
+        ctx.fillStyle = enemy.isRainbowRare
+          ? `hsl(${Math.floor((t * 140) % 360)}, 95%, 76%)`
+          : enemy.tier === 'boss'
+            ? '#ffe15a'
+            : enemy.tier === 'elite'
+              ? '#e0b0ff'
+              : '#d8dcff';
+        const tierPrefix = enemy.isRainbowRare
+          ? '🌈 '
+          : enemy.tier === 'boss'
+            ? '👑 '
+            : enemy.tier === 'elite'
+              ? '★ '
+              : '';
         ctx.fillText(`${tierPrefix}${enemy.name}`, cx, eby + 25, Math.max(96, rightW * 0.95));
 
         const eBadges: { text: string; color: string }[] = [];
@@ -1437,8 +1526,8 @@ export function BattleCanvas({
     if (!hit) return;
     if (hit.kind === 'enemy') {
       longPress.start(e, () => {
-        const configId = stateRef.current.battle.enemies.find((en) => en.uid === hit.uid)?.configId;
-        if (configId) onInspectEnemy?.(configId);
+        const live = stateRef.current.battle.enemies.find((en) => en.uid === hit.uid);
+        if (live) onInspectEnemy?.(live.configId, live);
       });
       return;
     }

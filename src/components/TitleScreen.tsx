@@ -4,6 +4,7 @@ import {
   getTitleBackgroundAsset,
   getTrainingAsset,
 } from '../data/assetManifest';
+import { getTodayBirthdayIdols, IDOL_MAP } from '../data/idols';
 import type { RunState } from '../types/game';
 import { AudioModeButton } from './AudioModeButton';
 import { GameIcon } from './GameIcons';
@@ -19,6 +20,8 @@ interface TitleScreenProps {
 }
 
 function TitleLogoEmblem() {
+  const birthdayIdols = getTodayBirthdayIdols();
+
   return (
     <div className="title-emblem-wrap">
       <div className="title-camp-eyebrow">
@@ -138,6 +141,13 @@ function TitleLogoEmblem() {
       <div className="title-fan-badge">
         <span>UNOFFICIAL FAN GAME · 非官方粉丝同人作品</span>
       </div>
+      {birthdayIdols.length > 0 && (
+        <div className="title-birthday-badge">
+          <span>
+            🎂 Happy Birthday, {birthdayIdols.map((id) => IDOL_MAP[id].name).join(' & ')}！
+          </span>
+        </div>
+      )}
     </div>
   );
 }

@@ -41,8 +41,8 @@ import {
 import { CARD_MAP, TACTICAL_CARDS } from './data/cards';
 import { ENEMIES, ENEMY_MAP } from './data/enemies';
 import { ACT_FORECASTS, SUDDEN_BONUSES, THEATER_EVENTS } from './data/events';
-import { IDOLS, IDOL_MAP } from './data/idols';
-import { RELIC_MAP, RELICS } from './data/relics';
+import { getTodayBirthdayIdols, IDOLS, IDOL_MAP } from './data/idols';
+import { CATALOG_RELICS, RELIC_MAP } from './data/relics';
 import { STARTER_PACKS } from './data/starters';
 import { buildStoryScene, getRescueDialogue, type StoryScene, type StorySceneKey } from './data/story';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from './data/synergies';
@@ -54,6 +54,7 @@ import {
   computeEffectiveMaxHp,
   computePartySynergies,
   createBattleState,
+  type CreateBattleOptions,
   executeEnemyStep,
   MAX_POCKET_CARDS,
   swapActivePositions,
@@ -73,6 +74,7 @@ import {
   settleRunToMeta,
 } from './engine/storage';
 import type {
+  BattleEnemyState,
   BattleState,
   Camp,
   Difficulty,
@@ -183,7 +185,7 @@ export function App() {
   const [victoryRescueMessage, setVictoryRescueMessage] = useState<string | null>(null);
   const [pendingLootCardReplace, setPendingLootCardReplace] = useState<string | null>(null);
   const [masterTrainingModal, setMasterTrainingModal] = useState<{
-    mode: 'shop' | 'campfire' | 'elite';
+    mode: 'shop' | 'campfire' | 'elite' | 'rainbow';
     camp?: Camp;
     cost: number;
     title: string;
@@ -217,7 +219,10 @@ export function App() {
   const [inspectRelicId, setInspectRelicId] = useState<string | null>(null);
   const [inspectCardId, setInspectCardId] = useState<string | null>(null);
   const [inspectSkill, setInspectSkill] = useState<{ idolId: IdolId; skill: RpgSkillConfig } | null>(null);
-  const [inspectEnemyId, setInspectEnemyId] = useState<EnemyId | null>(null);
+  const [inspectEnemy, setInspectEnemy] = useState<{
+    enemyId: EnemyId;
+    liveEnemy?: BattleEnemyState;
+  } | null>(null);
   const [inspectUnit, setInspectUnit] = useState<UnitSynergyConfig | null>(null);
   const [inspectCamp, setInspectCamp] = useState<Camp | 'all' | null>(null);
   const longPress = useLongPress();
@@ -252,6 +257,11 @@ export function App() {
   const [starUpToast, setStarUpToast] = useState<{
     idolId: IdolId;
     stars: 2 | 3;
+  } | null>(null);
+  const [butterflyReveal, setButterflyReveal] = useState<{
+    idolId: IdolId;
+    targetStars: 2 | 3;
+    onDone: () => void;
   } | null>(null);
 
   const timersRef = useRef<number[]>([]);
@@ -358,29 +368,64 @@ export function App() {
   useEffect(() => {
     if (!import.meta.env.DEV) return;
     const mode = new URLSearchParams(window.location.search).get('dev_preview');
-    if (mode !== 'victory' && mode !== 'defeat') return;
-
-    const previewActive: IdolId[] = ['mirai', 'shizuka', 'tsubasa', 'anna', 'kaori'];
-    const previewBench: IdolId[] = ['yuriko', 'matsuri', 'julia', 'tsumugi'];
-    const previewReserve: IdolId[] = ['mizuki'];
+    const presets: Record<
+      string,
+      { active: IdolId[]; bench: IdolId[]; reserve: IdolId[]; diff?: Difficulty; act?: 1 | 2 | 3 | 4 }
+    > = {
+      victory: {
+        active: ['mirai', 'shizuka', 'tsubasa', 'anna', 'kaori'],
+        bench: ['yuriko', 'matsuri', 'julia', 'tsumugi'],
+        reserve: ['mizuki'],
+      },
+      defeat: {
+        active: ['mirai', 'shizuka', 'tsubasa', 'anna', 'kaori'],
+        bench: ['yuriko', 'matsuri', 'julia', 'tsumugi'],
+        reserve: ['mizuki'],
+        diff: 'normal',
+        act: 3,
+      },
+      sss_plus: {
+        active: ['mirai', 'shizuka', 'tsubasa', 'yuriko', 'anna'],
+        bench: ['julia', 'mizuki', 'megumi'],
+        reserve: ['kaori'],
+      },
+      pure_princess: {
+        active: ['mirai', 'yuriko', 'matsuri', 'emily', 'kotoha'],
+        bench: ['iku', 'umi', 'shizuka'],
+        reserve: ['tsubasa'],
+      },
+      pure_fairy: {
+        active: ['shizuka', 'julia', 'tsumugi', 'mizuki', 'megumi'],
+        bench: ['tomoka', 'momoko', 'emily'],
+        reserve: ['mirai'],
+      },
+      pure_angel: {
+        active: ['tsubasa', 'kaori', 'anna', 'konomi', 'elena'],
+        bench: ['tamaki', 'miya', 'mirai'],
+        reserve: ['shizuka'],
+      },
+    };
+    const preset = mode ? presets[mode] : undefined;
+    if (!preset) return;
+    const previewAct = preset.act ?? 4;
     const previewRoster = {} as Record<IdolId, RosterEntry>;
-    for (const id of [...previewActive, ...previewBench, ...previewReserve]) {
+    for (const id of [...preset.active, ...preset.bench, ...preset.reserve]) {
       const stars: 1 | 2 | 3 =
-        id === 'mirai' || id === 'shizuka' || id === 'anna'
+        id === 'mirai' || id === 'shizuka' || id === 'anna' || id === 'tsumugi' || id === 'tsubasa'
           ? 3
-          : id === 'tsubasa' || id === 'kaori' || id === 'yuriko'
+          : id === 'kaori' || id === 'yuriko' || id === 'kotoha' || id === 'julia'
             ? 2
             : 1;
       previewRoster[id] = makeRosterEntry(id, stars);
     }
     const previewRun: RunState = {
       scenarioId: 'theater_tour',
-      difficulty: mode === 'victory' ? 'million_mix' : 'normal',
-      act: mode === 'victory' ? 4 : 3,
+      difficulty: preset.diff ?? 'million_mix',
+      act: previewAct,
       funds: 245,
       roster: previewRoster,
-      activeOrder: previewActive,
-      benchOrder: previewBench,
+      activeOrder: preset.active,
+      benchOrder: preset.bench,
       relicIds: [
         'theater_ticket',
         'anna_handheld',
@@ -396,16 +441,17 @@ export function App() {
         'mirai_hairpin',
         'yuriko_glasses',
         'takagi_rush_contract',
+        ...(mode !== 'defeat' ? ['p_business_card'] : []),
       ],
       pocketCards: ['wild_transpose', 'encore_overdrive', 'double_harmony'],
       forecastId: ACT_FORECASTS[0].id,
-      map: generateActMap(mode === 'victory' ? 4 : 3, 1024),
+      map: generateActMap(previewAct, 1024),
       stats: {
-        battlesWon: mode === 'victory' ? 18 : 11,
-        totalTurns: mode === 'victory' ? 42 : 29,
-        enemiesDefeated: mode === 'victory' ? 37 : 21,
-        resonancesTriggered: mode === 'victory' ? 24 : 14,
-        ultimatesUsed: mode === 'victory' ? 9 : 4,
+        battlesWon: mode !== 'defeat' ? 18 : 11,
+        totalTurns: mode !== 'defeat' ? 42 : 29,
+        enemiesDefeated: mode !== 'defeat' ? 37 : 21,
+        resonancesTriggered: mode !== 'defeat' ? 24 : 14,
+        ultimatesUsed: mode !== 'defeat' ? 9 : 4,
       },
       spentGoldThisRun: 380,
       seenStoryIds: [],
@@ -414,23 +460,23 @@ export function App() {
     };
     setRun(previewRun);
     setVictoryRescueMessage(
-      mode === 'victory' ? '765 剧场的大家，今天是最闪耀的 Encore！' : null,
+      mode !== 'defeat' ? '765 剧场的大家，今天是最闪耀的 Encore！' : null,
     );
-    setScreen(mode === 'victory' ? 'run_victory' : 'run_defeat');
+    setScreen(mode === 'defeat' ? 'run_defeat' : 'run_victory');
   }, []);
 
-  // Total Codex Completion Percentage (#13)
+  // Total Codex Completion Percentage (#13) — hidden relics stay out of denominator
   const codexPct = useMemo(() => {
     const total =
       IDOLS.length +
       UNIT_SYNERGIES.length +
-      RELICS.length +
+      CATALOG_RELICS.length +
       TACTICAL_CARDS.length +
       ENEMIES.length;
     const unlocked =
       new Set(meta.seenIdols).size +
       new Set(meta.triggeredUnits).size +
-      new Set(meta.seenRelics).size +
+      meta.seenRelics.filter((id) => !RELIC_MAP[id]?.hidden).length +
       new Set(meta.seenCards).size +
       new Set(meta.defeatedEnemies).size;
     return total > 0 ? Math.min(100, Math.round((unlocked / total) * 100)) : 0;
@@ -694,15 +740,17 @@ export function App() {
       (i) => (currentRun.roster[i.id]?.stars ?? 0) < 3,
     ).map((i) => i.id);
     const ownedSet = new Set(Object.keys(currentRun.roster) as IdolId[]);
+    const birthdaySet = new Set(getTodayBirthdayIdols());
     const pool = eligible.map((id) => {
-      if (ownedSet.has(id)) return { id, weight: 0.35 };
+      const bdayMult = birthdaySet.has(id) ? 2.5 : 1.0;
+      if (ownedSet.has(id)) return { id, weight: 0.35 * bdayMult };
       const bestWeight = UNIT_SYNERGIES.reduce((best, u) => {
         if (!u.members.includes(id)) return best;
         const n = u.members.filter((m) => ownedSet.has(m)).length;
         const w = n === 0 ? 1.0 : u.members.length === 5 && n === 4 ? 2.2 : n >= 2 ? 1.8 : 1.55;
         return Math.max(best, w);
       }, 1.0);
-      return { id, weight: bestWeight };
+      return { id, weight: bestWeight * bdayMult };
     });
 
     const picked: IdolId[] = [];
@@ -727,7 +775,9 @@ export function App() {
   const buildShopEncounter = (
     currentRun: RunState,
     nextRefreshCount = 0,
+    preserveKotori?: boolean,
   ): Extract<PendingEncounter, { kind: 'shop' }> => {
+    const isKotoriShop = preserveKotori ?? (nextRefreshCount === 0 && Math.random() < 0.07);
     const eligible = IDOLS.filter((i) => (currentRun.roster[i.id]?.stars ?? 0) < 3).map((i) => i.id);
     const unowned = eligible.filter((id) => !currentRun.roster[id]).sort(() => Math.random() - 0.5);
     const ownedDup = eligible.filter((id) => Boolean(currentRun.roster[id])).sort(() => Math.random() - 0.5);
@@ -735,15 +785,24 @@ export function App() {
     const trainings = (['princess', 'fairy', 'angel'] as Camp[])
       .sort(() => Math.random() - 0.5)
       .slice(0, 2);
-    const unownedRelics = RELICS.filter(
+    const unownedRelics = CATALOG_RELICS.filter(
       (r) => !currentRun.relicIds.includes(r.id) && r.rarity !== 'starter',
     );
     const shuffledRelics = [...unownedRelics].sort(() => Math.random() - 0.5);
     const relics = shuffledRelics.slice(0, 2).map((r) => r.id);
+    if (isKotoriShop) {
+      const unownedStarters = CATALOG_RELICS.filter(
+        (r) => r.rarity === 'starter' && !currentRun.relicIds.includes(r.id),
+      ).sort(() => Math.random() - 0.5);
+      if (unownedStarters.length > 0) {
+        relics.push(unownedStarters[0].id);
+      }
+    }
     const shuffledCards = [...TACTICAL_CARDS].sort(() => Math.random() - 0.5);
     const cards = shuffledCards.slice(0, 2).map((c) => c.id);
     return {
       kind: 'shop',
+      isKotoriShop,
       recruits,
       trainings,
       relics,
@@ -753,7 +812,19 @@ export function App() {
     };
   };
 
-  const addIdolToRun = (currentRun: RunState, idolId: IdolId): RunState => {
+  const pickUnownedRareOrCommon = (ownedIds: string[], count: number): string[] => {
+    const byRarity = (rarity: 'rare' | 'common') =>
+      CATALOG_RELICS.filter((r) => !ownedIds.includes(r.id) && r.rarity === rarity).sort(
+        () => Math.random() - 0.5,
+      );
+    return [...byRarity('rare'), ...byRarity('common')].slice(0, count).map((r) => r.id);
+  };
+
+  const addIdolToRun = (
+    currentRun: RunState,
+    idolId: IdolId,
+    targetStars?: 2 | 3,
+  ): RunState => {
     const existing = currentRun.roster[idolId];
     const nextRoster = { ...currentRun.roster };
     const activeOrder = [...currentRun.activeOrder];
@@ -761,9 +832,11 @@ export function App() {
     const actCfg = ACT_MAP[currentRun.act];
 
     if (existing) {
-      const nextStars = Math.min(3, existing.stars + 1) as 1 | 2 | 3;
+      const nextStars = (
+        targetStars ? Math.max(existing.stars, targetStars) : Math.min(3, existing.stars + 1)
+      ) as 1 | 2 | 3;
       const newMax = computeEffectiveMaxHp({ ...existing, stars: nextStars }, currentRun.relicIds);
-      if (nextStars > existing.stars && (nextStars === 2 || nextStars === 3)) {
+      if (!targetStars && nextStars > existing.stars && (nextStars === 2 || nextStars === 3)) {
         triggerStarUpToast(idolId, nextStars);
       }
       nextRoster[idolId] = {
@@ -773,7 +846,7 @@ export function App() {
         hp: Math.min(newMax, existing.hp + Math.max(0, newMax - existing.maxHp)),
       };
     } else {
-      const baseEntry = makeRosterEntry(idolId, 1);
+      const baseEntry = makeRosterEntry(idolId, targetStars ?? 1);
       const effMax = computeEffectiveMaxHp(baseEntry, currentRun.relicIds);
       nextRoster[idolId] = { ...baseEntry, maxHp: effMax, hp: effMax };
       if (activeOrder.length < actCfg.activeCap) {
@@ -784,6 +857,71 @@ export function App() {
     }
 
     return { ...currentRun, roster: nextRoster, activeOrder, benchOrder };
+  };
+
+  const confirmRecruitWithButterfly = (
+    baseRun: RunState,
+    idolId: IdolId,
+    buildCommittedRun: (upgradedRun: RunState) => RunState,
+    onAfterReveal?: (committedRun: RunState) => void,
+  ) => {
+    if (butterflyReveal) return;
+    const existingEntry = baseRun.roster[idolId];
+    const rate = baseRun.relicIds.includes('p_business_card') ? 0.1 : 0.05;
+    if ((!existingEntry || existingEntry.stars < 2) && Math.random() < rate) {
+      const targetStars: 2 | 3 = existingEntry ? 3 : 2;
+      const committedRun = buildCommittedRun(addIdolToRun(baseRun, idolId, targetStars));
+      saveActiveRun(committedRun);
+      setSavedRunPreview(committedRun);
+      audioEngine.playButterflyReveal();
+      setButterflyReveal({
+        idolId,
+        targetStars,
+        onDone: () => {
+          setButterflyReveal(null);
+          updateRun(committedRun);
+          onAfterReveal?.(committedRun);
+        },
+      });
+      return;
+    }
+    const committedRun = buildCommittedRun(addIdolToRun(baseRun, idolId));
+    updateRun(committedRun);
+    onAfterReveal?.(committedRun);
+  };
+
+  const startBattleSession = (
+    finalRun: RunState,
+    enemyIds: EnemyId[],
+    options: CreateBattleOptions,
+    wipeOpts: {
+      mode: 'battle_enter' | 'battle_exit';
+      title: string;
+      subtitle: string;
+      accent: string;
+    },
+  ) => {
+    const newBattle = createBattleState(finalRun, enemyIds, options);
+    updateRun(finalRun);
+    withStageWipe(wipeOpts, () => {
+      clearScheduledTimers();
+      setBattle(newBattle);
+      setBattlePhase('player');
+      setBattleBanner(null);
+      setCutInBanner(null);
+      setStageAlertCutIn(null);
+      setReorderMode(false);
+      setReorderSourceId(null);
+      setSidebarTab('status');
+      setSelectedIdolId(newBattle.active[0]?.id ?? 'mirai');
+      setPocketOpen(false);
+      setBenchModalOpen(false);
+      setLogModalOpen(false);
+      setBattleInfoOpen(false);
+      setBurstModalOpen(false);
+      setInspectSkill(null);
+      setScreen('battle');
+    });
   };
 
   const enterNodeDirect = (workingRun: RunState, node: MapNode) => {
@@ -799,11 +937,9 @@ export function App() {
 
     const launchBattle = (finalRun: RunState) => {
       const enemyIds = node.encounterIds ?? ACT_MAP[finalRun.act].mobEncounters[0];
-      const newBattle = createBattleState(finalRun, enemyIds, {
-        isBoss: node.type === 'boss',
-        isElite: node.type === 'elite',
-      });
-      updateRun(finalRun);
+      const isRainbowRoll =
+        node.type === 'combat' && !(finalRun.act === 1 && node.layer === 0) && Math.random() < 0.03;
+      const rainbowSlotIndex = isRainbowRoll ? (enemyIds.length > 1 ? 1 : 0) : undefined;
       const wipeOpts =
         node.type === 'boss'
           ? {
@@ -821,29 +957,22 @@ export function App() {
               }
             : {
                 mode: 'battle_enter' as const,
-                title: 'STAGE BATTLE',
-                subtitle: ACT_MAP[finalRun.act].worldName,
-                accent: '#ffe15a',
+                title: isRainbowRoll ? 'RARE ENCOUNTER!' : 'STAGE BATTLE',
+                subtitle: isRainbowRoll
+                  ? '★ 稀有异变 · 虹色卓柏卡布拉现身！'
+                  : ACT_MAP[finalRun.act].worldName,
+                accent: isRainbowRoll ? '#38bdf8' : '#ffe15a',
               };
-      withStageWipe(wipeOpts, () => {
-        clearScheduledTimers();
-        setBattle(newBattle);
-        setBattlePhase('player');
-        setBattleBanner(null);
-        setCutInBanner(null);
-        setStageAlertCutIn(null);
-        setReorderMode(false);
-        setReorderSourceId(null);
-        setSidebarTab('status');
-        setSelectedIdolId(newBattle.active[0]?.id ?? 'mirai');
-        setPocketOpen(false);
-        setBenchModalOpen(false);
-        setLogModalOpen(false);
-        setBattleInfoOpen(false);
-        setBurstModalOpen(false);
-        setInspectSkill(null);
-        setScreen('battle');
-      });
+      startBattleSession(
+        finalRun,
+        enemyIds,
+        {
+          isBoss: node.type === 'boss',
+          isElite: node.type === 'elite',
+          rainbowSlotIndex,
+        },
+        wipeOpts,
+      );
     };
 
     if (node.type === 'boss') {
@@ -883,12 +1012,19 @@ export function App() {
     } else if (node.type === 'event') {
       const cleared = markNodeCleared(markedRun, node.id);
       const seen = cleared.seenEventIds ?? [];
-      const unseen = THEATER_EVENTS.filter((e) => !seen.includes(e.id));
-      const pool = unseen.length > 0 ? unseen : THEATER_EVENTS;
-      const ev = pool[Math.floor(Math.random() * pool.length)];
+      const normalEvents = THEATER_EVENTS.filter((e) => !e.isRare);
+      const rareCandidates = THEATER_EVENTS.filter((e) => e.isRare && !seen.includes(e.id));
+      let ev: (typeof THEATER_EVENTS)[number];
+      if (rareCandidates.length > 0 && Math.random() < 0.08) {
+        ev = rareCandidates[Math.floor(Math.random() * rareCandidates.length)];
+      } else {
+        const unseenNormal = normalEvents.filter((e) => !seen.includes(e.id));
+        const pool = unseenNormal.length > 0 ? unseenNormal : normalEvents;
+        ev = pool[Math.floor(Math.random() * pool.length)];
+      }
       updateRun({
         ...cleared,
-        seenEventIds: unseen.length > 0 ? [...seen, ev.id] : [ev.id],
+        seenEventIds: seen.includes(ev.id) ? seen : [...seen, ev.id],
         pendingEncounter: {
           kind: 'event',
           eventId: ev.id,
@@ -904,7 +1040,7 @@ export function App() {
       const bonus = SUDDEN_BONUSES[Math.floor(Math.random() * SUDDEN_BONUSES.length)];
       let rolledRelicId: string | undefined;
       if (bonus.effectKey === 'bonus_relic') {
-        const unowned = RELICS.filter((r) => !run.relicIds.includes(r.id) && r.rarity !== 'starter');
+        const unowned = CATALOG_RELICS.filter((r) => !run.relicIds.includes(r.id) && r.rarity !== 'starter');
         if (unowned.length > 0) {
           rolledRelicId = unowned[Math.floor(Math.random() * unowned.length)].id;
         }
@@ -1077,10 +1213,10 @@ export function App() {
         map: generateActMap(nextAct, updatedRun.seed),
       };
 
-      const rareUnowned = RELICS.filter(
+      const rareUnowned = CATALOG_RELICS.filter(
         (r) => !advancedBase.relicIds.includes(r.id) && r.rarity === 'rare',
       ).sort(() => Math.random() - 0.5);
-      const otherUnowned = RELICS.filter(
+      const otherUnowned = CATALOG_RELICS.filter(
         (r) => !advancedBase.relicIds.includes(r.id) && r.rarity !== 'rare' && r.rarity !== 'starter',
       ).sort(() => Math.random() - 0.5);
       const bossRelics = [...rareUnowned, ...otherUnowned].slice(0, 3).map((r) => r.id);
@@ -1112,7 +1248,7 @@ export function App() {
     }
 
     if (resolvedBattle.isElite) {
-      const eliteRelics = RELICS.filter(
+      const eliteRelics = CATALOG_RELICS.filter(
         (r) => !updatedRun.relicIds.includes(r.id) && r.rarity !== 'starter',
       )
         .sort(() => Math.random() - 0.5)
@@ -1139,6 +1275,72 @@ export function App() {
           title: 'STAGE CLEAR',
           subtitle: '强敌讨伐完成',
           accent: '#c084fc',
+        },
+      );
+      return;
+    }
+
+    if (resolvedBattle.battleSource === 'event_fishing') {
+      const fishingRelics = pickUnownedRareOrCommon(updatedRun.relicIds, 3);
+      const fishedRun = { ...updatedRun, funds: updatedRun.funds + 55 };
+      if (fishingRelics.length > 0) {
+        commitVictory(
+          fishedRun,
+          {
+            kind: 'loot',
+            source: 'event_fishing',
+            relics: fishingRelics,
+            cards: [],
+          },
+          {
+            title: 'RARE CATCH!',
+            subtitle: '制服暴怒卓柏卡布拉 · +55G 与稀有遗物',
+            accent: '#38bdf8',
+          },
+        );
+      } else {
+        commitVictory(
+          { ...fishedRun, funds: fishedRun.funds + 65 },
+          {
+            kind: 'loot',
+            source: 'mob',
+            relics: [],
+            cards: [...TACTICAL_CARDS].sort(() => Math.random() - 0.5).slice(0, 2).map((c) => c.id),
+          },
+          {
+            title: 'RARE CATCH!',
+            subtitle: '制服暴怒卓柏卡布拉 · +120G 与补给',
+            accent: '#38bdf8',
+          },
+        );
+      }
+      return;
+    }
+
+    if (resolvedBattle.enemies.some((e) => e.isRainbowRare && !e.escaped)) {
+      const upgradeable = (Object.keys(updatedRun.roster) as IdolId[]).filter(
+        (id) => updatedRun.roster[id].stars < 3,
+      );
+      const upgradeableCamps = Array.from(new Set(upgradeable.map((id) => IDOL_MAP[id].camp)));
+      const campCandidates: Camp[] =
+        upgradeableCamps.length > 0 ? upgradeableCamps : ['princess', 'fairy', 'angel'];
+      const rainbowTrainingCamp =
+        campCandidates[Math.floor(Math.random() * campCandidates.length)];
+      const [rainbowRelicId] = pickUnownedRareOrCommon(updatedRun.relicIds, 1);
+      commitVictory(
+        updatedRun,
+        {
+          kind: 'loot',
+          source: 'rainbow',
+          relics: [],
+          cards: [],
+          rainbowTrainingCamp,
+          rainbowRelicId,
+        },
+        {
+          title: 'RAINBOW CATCH!',
+          subtitle: '捕获虹色卓柏卡布拉 · 开启三选一秘宝',
+          accent: '#38bdf8',
         },
       );
       return;
@@ -1478,7 +1680,9 @@ export function App() {
   // Konomi's shop discount is a bench aura — active when she sits on bench
   const hasKonomiDiscount = Boolean(run && run.benchOrder.includes('konomi'));
   const hasRushContract = Boolean(run && run.relicIds.includes('takagi_rush_contract'));
-  const priceMult = (hasKonomiDiscount ? 0.85 : 1.0) * (hasRushContract ? 0.7 : 1.0);
+  const hasKotoriShop = Boolean(activeShop?.isKotoriShop);
+  const priceMult =
+    (hasKonomiDiscount ? 0.85 : 1.0) * (hasRushContract || hasKotoriShop ? 0.7 : 1.0);
 
   const returnToMapFromRecruit = (nextRun: RunState, isActAdvance = false) => {
     if (!isActAdvance) {
@@ -1633,6 +1837,80 @@ export function App() {
           </div>
         </div>
       )}
+      {butterflyReveal && (() => {
+        const bIdol = IDOL_MAP[butterflyReveal.idolId];
+        return (
+          <div className="modal-backdrop">
+            <div
+              className="modal-panel pixel-box butterfly-reveal-card"
+              role="dialog"
+              aria-modal="true"
+              aria-label="彩蝶反转 SSR 降临"
+            >
+              <div className="butterfly-cutin-banner">
+                <GameIcon name="sparkles" size={14} />
+                <span>✦ 彩蝶反转 · SSR 降临！ ✦</span>
+                <GameIcon name="sparkles" size={14} />
+              </div>
+
+              <div className="butterfly-morph-stage" aria-hidden="true">
+                {(['white', 'rainbow'] as const).map((kind) => {
+                  const wingPath =
+                    'M32 23 C25 8, 5 4, 6 20 C6 28, 17 31, 28 28 C16 31, 12 41, 21 43 C27 44, 30 36, 32 30 C34 36, 37 44, 43 43 C52 41, 48 31, 36 28 C47 31, 58 28, 58 20 C59 4, 39 8, 32 23 Z';
+                  return (
+                    <svg key={kind} className={`butterfly-wing-${kind}`} viewBox="0 0 64 48" width="54" height="40">
+                      {kind === 'rainbow' && (
+                        <defs>
+                          <linearGradient id="rainbowButterflyGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+                            <stop offset="0%" stopColor="#ff4d94" />
+                            <stop offset="35%" stopColor="#ffd84d" />
+                            <stop offset="70%" stopColor="#4cb5ff" />
+                            <stop offset="100%" stopColor="#c084fc" />
+                          </linearGradient>
+                        </defs>
+                      )}
+                      <path
+                        d={wingPath}
+                        fill={kind === 'rainbow' ? 'url(#rainbowButterflyGrad)' : '#fffef9'}
+                        stroke={kind === 'rainbow' ? '#fffef7' : '#cbd5e1'}
+                        strokeWidth="2"
+                      />
+                      <rect x="30.5" y="16" width="3" height="17" rx="1.5" fill={kind === 'rainbow' ? '#fffef7' : '#e2e8f0'} />
+                    </svg>
+                  );
+                })}
+              </div>
+
+              <SpriteImg
+                sprite={getIdolAssets(butterflyReveal.idolId).portrait}
+                alt={bIdol.name}
+                className="item-icon-frame butterfly-idol-portrait"
+                style={{ width: 72, height: 72, borderColor: CAMP_BORDER_LIGHT[bIdol.camp] }}
+              />
+
+              <div className="surface-callout-warm" style={{ width: '100%' }}>
+                <strong style={{ fontSize: 15, color: 'var(--ink-main)' }}>
+                  {bIdol.name} 直接以 ★{butterflyReveal.targetStars} 闪耀登场！
+                </strong>
+                <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
+                  {butterflyReveal.targetStars === 3
+                    ? `已解锁满星觉醒「${bIdol.star3Awakening.name}」`
+                    : `${bIdol.rpgClass} · 基础属性大幅提升`}
+                </div>
+              </div>
+
+              <button
+                type="button"
+                className="pixel-btn pixel-btn-primary"
+                style={{ alignSelf: 'stretch' }}
+                onClick={butterflyReveal.onDone}
+              >
+                收下伙伴
+              </button>
+            </div>
+          </div>
+        );
+      })()}
 
       {/* ================= GRAND TITLE SPLASH ================= */}
       {screen === 'title' && (
@@ -2285,7 +2563,7 @@ export function App() {
                     battle.active.find((a) => a.id === id) ?? battle.bench.find((b) => b.id === id);
                   setInspectIdol({ id, stars: matched?.stars ?? run.roster[id]?.stars ?? 1 });
                 }}
-                onInspectEnemy={(eid) => setInspectEnemyId(eid)}
+                onInspectEnemy={(eid, liveEnemy) => setInspectEnemy({ enemyId: eid, liveEnemy })}
               />
 
               {battleBanner && battlePhase !== 'victory_wait' && (
@@ -2607,7 +2885,7 @@ export function App() {
                   className="pixel-btn hide-mobile"
                   onClick={() => {
                     const targeted = battle.enemies.find((e) => e.uid === battle.selectedEnemyUid) ?? battle.enemies.find((e) => e.hp > 0);
-                    if (targeted) setInspectEnemyId(targeted.configId);
+                    if (targeted) setInspectEnemy({ enemyId: targeted.configId, liveEnemy: targeted });
                   }}
                 >
                   敌方情报
@@ -3006,9 +3284,13 @@ export function App() {
                 <span>
                   {activeLoot.source === 'boss'
                     ? '👑 守关头目秘宝：选择 1 件稀有遗物'
-                    : activeLoot.source === 'elite'
-                      ? '💀 强敌战利品：选择 1 件剧场遗物'
-                      : '🎁 战斗补给：选择 1 张战术锦囊'}
+                    : activeLoot.source === 'rainbow'
+                      ? '🌈 虹色卓柏卡布拉捕获奖励：三选一'
+                      : activeLoot.source === 'event_fishing'
+                        ? '🎣 秘境钓获秘宝：选择 1 件稀有遗物'
+                        : activeLoot.source === 'elite'
+                          ? '💀 强敌战利品：选择 1 件剧场遗物'
+                          : '🎁 战斗补给：选择 1 张战术锦囊'}
                 </span>
               </div>
               <div className="heading-actions">
@@ -3020,6 +3302,122 @@ export function App() {
                 <strong>【剧本清醒】</strong>{activeLoot.rescueMessage}
               </div>
             )}
+
+            {/* Rainbow Chupacabra 3-choice reward */}
+            {activeLoot.source === 'rainbow' && (() => {
+              const rCamp = activeLoot.rainbowTrainingCamp ?? 'princess';
+              const rCampMeta = CAMP_SYNERGIES.find((c) => c.camp === rCamp)!;
+              const eligibleCampIdols = (Object.keys(run.roster) as IdolId[]).filter(
+                (id) => IDOL_MAP[id].camp === rCamp && run.roster[id].stars < 3,
+              );
+              const rRelic = activeLoot.rainbowRelicId ? RELIC_MAP[activeLoot.rainbowRelicId] : undefined;
+              return (
+                <div className="choice-grid-3 recruit-grid">
+                  <div className="pixel-box recruit-option">
+                    <div className="recruit-info-col">
+                      <strong>+120G 剧场赏金</strong>
+                      <span className="pixel-tag tag-gold">丰厚经费</span>
+                      <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                        直接领取 +120 金币用于旅商工坊采购。
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-primary"
+                      style={{ fontSize: 12 }}
+                      onClick={() => completeLoot({ ...run, funds: run.funds + 120 })}
+                    >
+                      领取金币
+                    </button>
+                  </div>
+
+                  <div className="pixel-box recruit-option" style={{ borderColor: rCampMeta.color }}>
+                    <SpriteImg
+                      sprite={getTrainingAsset(rCamp)}
+                      alt={rCampMeta.label}
+                      className="item-icon-frame"
+                      style={{ width: 48, height: 48, padding: 3, borderColor: rCampMeta.color }}
+                    />
+                    <div className="recruit-info-col">
+                      <strong>{rCampMeta.label} 大师特训</strong>
+                      <span className="pixel-tag">定向升星</span>
+                      <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                        免费指定 1 名未满星 {rCampMeta.label} 偶像升 +1★。
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      className="pixel-btn pixel-btn-primary"
+                      style={{ fontSize: 12 }}
+                      disabled={eligibleCampIdols.length === 0}
+                      onClick={() =>
+                        setMasterTrainingModal({
+                          mode: 'rainbow',
+                          camp: rCamp,
+                          cost: 0,
+                          title: `🌈 ${rCampMeta.label} 虹光大师特训`,
+                        })
+                      }
+                    >
+                      {eligibleCampIdols.length === 0 ? '该阵营已满星' : '选择偶像'}
+                    </button>
+                  </div>
+
+                  {rRelic ? (
+                    <div className="pixel-box recruit-option">
+                      <button
+                        type="button"
+                        className="icon-inspect-btn"
+                        onClick={() => setInspectRelicId(rRelic.id)}
+                        aria-label={`查看 ${rRelic.name} 详情`}
+                      >
+                        <SpriteImg
+                          sprite={getRelicAsset(rRelic.id)}
+                          alt={rRelic.name}
+                          className="item-icon-frame"
+                          style={{ width: 48, height: 48, padding: 3 }}
+                        />
+                      </button>
+                      <div className="recruit-info-col">
+                        <strong>{rRelic.name}</strong>
+                        <span className={`pixel-tag ${rRelic.rarity === 'rare' ? 'tag-gold' : ''}`}>
+                          {rRelic.rarity === 'rare' ? '稀有遗物' : '剧场遗物'}
+                        </span>
+                        <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                          <KeywordText text={rRelic.summary} />
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="pixel-btn pixel-btn-primary"
+                        style={{ fontSize: 12 }}
+                        onClick={() => completeLoot(applyRelicAcquisitionToRun(run, rRelic.id))}
+                      >
+                        收下遗物
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="pixel-box recruit-option">
+                      <div className="recruit-info-col">
+                        <strong>+150G 宝藏折算</strong>
+                        <span className="pixel-tag tag-gold">全遗物已集齐</span>
+                        <span style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
+                          所有常规稀有遗物均已持有，改为领取 +150G！
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        className="pixel-btn pixel-btn-primary"
+                        style={{ fontSize: 12 }}
+                        onClick={() => completeLoot({ ...run, funds: run.funds + 150 })}
+                      >
+                        领取 150G
+                      </button>
+                    </div>
+                  )}
+                </div>
+              );
+            })()}
 
             {/* Elite optional Master Training bonus */}
             {activeLoot.source === 'elite' && activeLoot.trainingCamp && !activeLoot.trainingUsed && (
@@ -3173,16 +3571,18 @@ export function App() {
               </div>
             )}
 
-            <button
-              type="button"
-              className="pixel-btn"
-              onClick={() => {
-                const bonusGold = activeLoot.source === 'mob' ? 20 : 45;
-                completeLoot({ ...run, funds: run.funds + bonusGold });
-              }}
-            >
-              跳过并领取 +{activeLoot.source === 'mob' ? 20 : 45} 金币继续前进
-            </button>
+            {activeLoot.source !== 'rainbow' && (
+              <button
+                type="button"
+                className="pixel-btn"
+                onClick={() => {
+                  const bonusGold = activeLoot.source === 'mob' ? 20 : 45;
+                  completeLoot({ ...run, funds: run.funds + bonusGold });
+                }}
+              >
+                跳过并领取 +{activeLoot.source === 'mob' ? 20 : 45} 金币继续前进
+              </button>
+            )}
           </div>
         </main>
       )}
@@ -3257,9 +3657,13 @@ export function App() {
                       className="pixel-btn pixel-btn-primary"
                       style={{ fontSize: 11, padding: '4px 10px', marginTop: 2 }}
                       onClick={() => {
-                        const nextRun = { ...addIdolToRun(run, id), pendingEncounter: undefined };
-                        updateRun(nextRun);
-                        returnToMapFromRecruit(nextRun, Boolean(activeRecruit.pendingBossAdvance));
+                        const isActAdvance = Boolean(activeRecruit.pendingBossAdvance);
+                        confirmRecruitWithButterfly(
+                          run,
+                          id,
+                          (upgradedRun) => ({ ...upgradedRun, pendingEncounter: undefined }),
+                          (committedRun) => returnToMapFromRecruit(committedRun, isActAdvance),
+                        );
                       }}
                     >
                       招募
@@ -3392,9 +3796,9 @@ export function App() {
               <div className="heading-title">
                 <GameIcon name="bag" size={16} />
                 <span>
-                  美咲旅商工坊
+                  {hasKotoriShop ? '音无小鸟的临时工坊 (替班7折)' : '美咲旅商工坊'}
                   {hasKonomiDiscount ? ' (85折)' : ''}
-                  {hasRushContract ? ' (7折)' : ''}
+                  {!hasKotoriShop && hasRushContract ? ' (7折)' : ''}
                 </span>
               </div>
               <div className="heading-actions">
@@ -3408,7 +3812,11 @@ export function App() {
                     const next = spendGold(run, cost);
                     updateRun({
                       ...next,
-                      pendingEncounter: buildShopEncounter(next, activeShop.refreshCount + 1),
+                      pendingEncounter: buildShopEncounter(
+                        next,
+                        activeShop.refreshCount + 1,
+                        Boolean(activeShop.isKotoriShop),
+                      ),
                     });
                   }}
                 >
@@ -3416,6 +3824,11 @@ export function App() {
                 </button>
               </div>
             </div>
+            {hasKotoriShop && (
+              <div className="surface-callout-warm" style={{ fontSize: 12 }}>
+                <strong>音无小鸟：「ピヨ♪ 美咲小姐去补货了，今天由事务员小鸟临时看店！全场 7 折，还翻出了平时不轻易上架的开局珍藏哦♪」</strong>
+              </div>
+            )}
 
             <div className="choice-grid-3 shop-grid">
               {activeShop.recruits.map((rid) => {
@@ -3454,14 +3867,15 @@ export function App() {
                       style={{ fontSize: 11, padding: '4px 8px' }}
                       disabled={isMaxStar || run.funds < cost}
                       onClick={() => {
-                        const next = addIdolToRun(spendGold(run, cost), rid);
-                        updateRun({
+                        const paidRun = spendGold(run, cost);
+                        const remainingRecruits = activeShop.recruits.filter((x) => x !== rid);
+                        confirmRecruitWithButterfly(paidRun, rid, (next) => ({
                           ...next,
                           pendingEncounter: {
                             ...activeShop,
-                            recruits: activeShop.recruits.filter((x) => x !== rid),
+                            recruits: remainingRecruits,
                           },
-                        });
+                        }));
                       }}
                     >
                       {isMaxStar ? '已满星' : `${cost}G`}
@@ -3533,7 +3947,14 @@ export function App() {
                       />
                     </button>
                     <div className="recruit-info-col">
-                      <strong>遗物 · {rel.name}</strong>
+                      <strong>
+                        遗物 · {rel.name}
+                        {rel.rarity === 'starter' && (
+                          <span className="pixel-tag tag-gold" style={{ marginLeft: 5, fontSize: 9.5 }}>
+                            开局珍藏
+                          </span>
+                        )}
+                      </strong>
                       <span className="shop-item-desc"><KeywordText text={rel.summary} /></span>
                     </div>
                     <button
@@ -3655,6 +4076,9 @@ export function App() {
                 <span>{currentEvent.title}</span>
               </div>
               <div className="heading-actions">
+                {currentEvent.isRare && (
+                  <span className="pixel-tag tag-gold">★ 稀有奇遇</span>
+                )}
                 <span className="pixel-tag">{IDOL_MAP[currentEvent.speakerId].name}</span>
               </div>
             </div>
@@ -3685,7 +4109,7 @@ export function App() {
                     dupInfo = { relicName: RELIC_MAP[fixedRid].name, goldAmount: 60 };
                   } else if (
                     ['relic_for_10_hp', 'gain_relic_only', 'pay_25_random_relic'].includes(ch.effectKey) &&
-                    !RELICS.some(
+                    !CATALOG_RELICS.some(
                       (r) =>
                         !run.relicIds.includes(r.id) &&
                         r.rarity !== 'starter' &&
@@ -3712,7 +4136,7 @@ export function App() {
                     };
 
                     const grantRandomRelic = (excludeCursed = false) => {
-                      const unowned = RELICS.filter(
+                      const unowned = CATALOG_RELICS.filter(
                         (r) =>
                           !nextRun.relicIds.includes(r.id) &&
                           r.rarity !== 'starter' &&
@@ -3730,6 +4154,17 @@ export function App() {
                     const grantCards = (cids: string[]) => {
                       nextRun = addCardsToRunWithOverflow(nextRun, cids, '剧场奇遇');
                       outcome.cardIds = cids;
+                    };
+
+                    const healRoster = (pct: number) => {
+                      for (const id of Object.keys(nextRoster) as IdolId[]) {
+                        const e = nextRoster[id];
+                        nextRoster[id] = {
+                          ...e,
+                          hp: Math.min(e.maxHp, e.hp + Math.round(e.maxHp * pct)),
+                        };
+                      }
+                      nextRun.roster = nextRoster;
                     };
 
                     if (
@@ -3794,14 +4229,7 @@ export function App() {
                     } else if (ch.effectKey === 'cursed_fried_rice_relic') {
                       grantRelicById('minako_mega_fried_rice');
                     } else if (ch.effectKey === 'heal_30_and_candy') {
-                      for (const id of Object.keys(nextRoster) as IdolId[]) {
-                        const e = nextRoster[id];
-                        nextRoster[id] = {
-                          ...e,
-                          hp: Math.min(e.maxHp, e.hp + Math.round(e.maxHp * 0.3)),
-                        };
-                      }
-                      nextRun.roster = nextRoster;
+                      healRoster(0.3);
                       grantCards(['stamina_candy_pack']);
                     } else if (ch.effectKey === 'cursed_rush_contract_relic') {
                       grantRelicById('takagi_rush_contract');
@@ -3851,6 +4279,39 @@ export function App() {
                     } else if (ch.effectKey === 'pay_25_random_relic') {
                       nextRun = spendGold(nextRun, 25);
                       grantRandomRelic(true);
+                    } else if (ch.effectKey === 'pond_legendary_fishing') {
+                      if (Math.random() < 0.3) {
+                        startBattleSession(
+                          { ...nextRun, pendingEncounter: undefined },
+                          ['mini_chupa'],
+                          { battleSource: 'event_fishing' },
+                          {
+                            mode: 'battle_enter',
+                            title: 'RARE CATCH!',
+                            subtitle: '秘境池塘 · 暴怒卓柏卡布拉上钩！',
+                            accent: '#38bdf8',
+                          },
+                        );
+                        return;
+                      }
+                      nextRun.funds += 45;
+                      const [pickedRelicId] = pickUnownedRareOrCommon(nextRun.relicIds, 1);
+                      if (pickedRelicId) {
+                        grantRelicById(pickedRelicId);
+                        outcome.text = '手起竿落！钓起了 +45G 与闪闪发光的秘宝遗物：';
+                      } else {
+                        nextRun.funds += 80;
+                        outcome.text = '钓起了沉甸甸的剧场宝箱，获得 +125G 经费！';
+                      }
+                    } else if (ch.effectKey === 'pond_safe_rest') {
+                      healRoster(0.3);
+                      const card = TACTICAL_CARDS[Math.floor(Math.random() * TACTICAL_CARDS.length)];
+                      grantCards([card.id]);
+                    } else if (ch.effectKey === 'secret_p_business_card') {
+                      grantRelicById('p_business_card');
+                    } else if (ch.effectKey === 'gain_funds_76') {
+                      nextRun.funds += 76;
+                      healRoster(0.2);
                     }
 
                     updateRun({
@@ -4059,6 +4520,9 @@ export function App() {
               updateRun({ ...upgraded, pendingEncounter: undefined });
               setMasterTrainingModal(null);
               setScreen('map');
+            } else if (masterTrainingModal.mode === 'rainbow') {
+              setMasterTrainingModal(null);
+              completeLoot(upgraded);
             }
           }}
           onClose={() => setMasterTrainingModal(null)}
@@ -4425,10 +4889,10 @@ export function App() {
               </div>
 
               <strong style={{ fontSize: 13, marginTop: 6 }}>
-                剧场遗物图鉴 ({meta.seenRelics.length}/{RELICS.length})
+                剧场遗物图鉴 ({meta.seenRelics.filter((id) => !RELIC_MAP[id]?.hidden).length}/{CATALOG_RELICS.length})
               </strong>
               <div className="summary-chip-wrap">
-                {RELICS.map((rel) => {
+                {CATALOG_RELICS.map((rel) => {
                   const unlocked = meta.seenRelics.includes(rel.id);
                   return (
                     <button
@@ -4478,7 +4942,7 @@ export function App() {
                       type="button"
                       className="pixel-btn"
                       style={{ opacity: unlocked ? 1 : 0.45, display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 12 }}
-                      onClick={() => setInspectEnemyId(enemy.id)}
+                      onClick={() => setInspectEnemy({ enemyId: enemy.id })}
                     >
                       <SpriteImg sprite={getEnemyAsset(enemy.id)} alt={enemy.name} style={{ width: 22, height: 22 }} />
                       {enemy.name}
@@ -4505,7 +4969,12 @@ export function App() {
         />
       )}
       {inspectRelicId && RELIC_MAP[inspectRelicId] && (
-        <RelicDetailModal relic={RELIC_MAP[inspectRelicId]} onClose={() => setInspectRelicId(null)} />
+        <RelicDetailModal
+          relic={RELIC_MAP[inspectRelicId]}
+          rosterIdolIds={run ? new Set(Object.keys(run.roster) as IdolId[]) : undefined}
+          deployedIdolIds={sharedOwnedIds}
+          onClose={() => setInspectRelicId(null)}
+        />
       )}
       {inspectCardId && CARD_MAP[inspectCardId] && (
         <CardDetailModal card={CARD_MAP[inspectCardId]} onClose={() => setInspectCardId(null)} />
@@ -4517,12 +4986,13 @@ export function App() {
           onClose={() => setInspectSkill(null)}
         />
       )}
-      {inspectEnemyId && (
+      {inspectEnemy && (
         <EnemyDetailModal
-          enemyId={inspectEnemyId}
+          enemyId={inspectEnemy.enemyId}
+          liveEnemy={inspectEnemy.liveEnemy}
           difficulty={screen !== 'title' && screen !== 'setup' && run ? run.difficulty : difficulty}
           act={screen === 'battle' && battle ? battle.act : undefined}
-          onClose={() => setInspectEnemyId(null)}
+          onClose={() => setInspectEnemy(null)}
         />
       )}
       {aboutOpen && <AboutModal onClose={() => setAboutOpen(false)} />}
@@ -4536,7 +5006,7 @@ export function App() {
           idol={battleIdol}
           onInspectIdol={(id, stars) => setInspectIdol({ id, stars })}
           onInspectRelic={(rid) => setInspectRelicId(rid)}
-          onInspectEnemy={(eid) => setInspectEnemyId(eid)}
+          onInspectEnemy={(eid, liveEnemy) => setInspectEnemy({ enemyId: eid, liveEnemy })}
           onInspectCamp={(c) => setInspectCamp(c)}
           onOpenGuide={() => setGuideOpen(true)}
           onClose={() => setBattleInfoOpen(false)}

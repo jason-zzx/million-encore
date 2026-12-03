@@ -6,7 +6,7 @@ import {
   getTrainingAsset,
 } from '../data/assetManifest';
 import type { SpriteId } from '../data/atlasManifest.generated';
-import { IDOL_MAP } from '../data/idols';
+import { getTodayBirthdayIdols, IDOL_MAP, IDOLS } from '../data/idols';
 import { RELIC_MAP } from '../data/relics';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from '../data/synergies';
 import { computePartySynergies } from '../engine/battleEngine';
@@ -54,16 +54,49 @@ export interface RunGradeInfo {
   label: string;
 }
 
+export interface RunEasterBadges {
+  pureCamp: Camp | null;
+  hasBirthdayIdol: boolean;
+}
+
+export function computeRunEasterBadges(
+  run: RunState,
+  isVictory: boolean,
+  now?: Date,
+): RunEasterBadges {
+  if (!isVictory) {
+    return { pureCamp: null, hasBirthdayIdol: false };
+  }
+  let pureCamp: Camp | null = null;
+  if (run.activeOrder.length === 5) {
+    const camp = IDOL_MAP[run.activeOrder[0]].camp;
+    const allActiveSameCamp = run.activeOrder.every((id) => IDOL_MAP[id].camp === camp);
+    if (allActiveSameCamp) {
+      const deployedSet = new Set<IdolId>([...run.activeOrder, ...run.benchOrder]);
+      if (IDOLS.filter((i) => i.camp === camp).every((i) => deployedSet.has(i.id))) {
+        pureCamp = camp;
+      }
+    }
+  }
+
+  return {
+    pureCamp,
+    hasBirthdayIdol: getTodayBirthdayIdols(now).some((id) => Boolean(run.roster[id])),
+  };
+}
+
 export function computeRunGrade(run: RunState, isVictory: boolean): RunGradeInfo {
-  const ownedSet = new Set(Object.keys(run.roster) as IdolId[]);
-  const activatedUnits = UNIT_SYNERGIES.filter((u) => u.members.every((m) => ownedSet.has(m)));
+  const { activeUnitIds } = computePartySynergies(run.activeOrder, run.benchOrder);
   const hasThreeStar = Object.values(run.roster).some((e) => e.stars === 3);
 
   if (isVictory) {
     if (run.difficulty === 'million_mix') {
+      if (activeUnitIds.length >= 4) {
+        return { grade: 'SSS+', label: '百万协奏极境' };
+      }
       return { grade: 'SSS', label: '终演制霸' };
     }
-    if (activatedUnits.length >= 2 || hasThreeStar) {
+    if (activeUnitIds.length >= 2 || hasThreeStar) {
       return { grade: 'SS', label: '璀璨谢幕' };
     }
     return { grade: 'S', label: '公演达成' };
@@ -440,9 +473,23 @@ export async function downloadRunSharePoster(
   ctx.fillRect(cardX + segW * 2, cardY, segW + 1, 9);
   ctx.restore();
 
-  // Outer brass frame following exact inward semicircular notches
-  ctx.strokeStyle = '#d4972a';
-  ctx.lineWidth = 3;
+  // Outer brass (or prismatic SSS+) frame following exact inward semicircular notches
+  const gradeInfo = computeRunGrade(run, isVictory);
+  const isTripleSPlus = gradeInfo.grade === 'SSS+';
+  const easter = computeRunEasterBadges(run, isVictory);
+  if (isTripleSPlus) {
+    const rbGrad = ctx.createLinearGradient(cardX, cardY, cardX + cardW, cardY + cardH);
+    rbGrad.addColorStop(0, '#ff4d94');
+    rbGrad.addColorStop(0.25, '#ffd84d');
+    rbGrad.addColorStop(0.5, '#4cb5ff');
+    rbGrad.addColorStop(0.75, '#c084fc');
+    rbGrad.addColorStop(1, '#ff4d94');
+    ctx.strokeStyle = rbGrad;
+    ctx.lineWidth = 4.5;
+  } else {
+    ctx.strokeStyle = '#d4972a';
+    ctx.lineWidth = 3;
+  }
   traceTicketCardPath(ctx, cardX, cardY, cardW, cardH, 20, stubY, notchR);
   ctx.stroke();
 
@@ -462,7 +509,6 @@ export async function downloadRunSharePoster(
   ctx.stroke();
 
   // ================= BAND 1: FINALE HEADER =================
-  const gradeInfo = computeRunGrade(run, isVictory);
   const diffLabel =
     run.difficulty === 'million_mix' ? 'MILLION MIX · 4幕真结局' : 'NORMAL · 3幕公演';
 
@@ -482,11 +528,62 @@ export async function downloadRunSharePoster(
   const gradeText = `${gradeInfo.grade} · ${gradeInfo.label}`;
   const gradeW = ctx.measureText(gradeText).width + 26;
   const gradeX = 54 + diffW + 10;
-  ctx.fillStyle = isVictory ? '#9e2144' : '#563e34';
-  drawRoundedRect(ctx, gradeX, 54, gradeW, 30, 8);
-  ctx.fill();
-  ctx.fillStyle = '#fef08a';
+  if (isTripleSPlus) {
+    const pillGrad = ctx.createLinearGradient(gradeX, 54, gradeX + gradeW, 84);
+    pillGrad.addColorStop(0, '#ff4d94');
+    pillGrad.addColorStop(0.45, '#f59e0b');
+    pillGrad.addColorStop(0.75, '#0284c7');
+    pillGrad.addColorStop(1, '#9333ea');
+    ctx.fillStyle = pillGrad;
+    drawRoundedRect(ctx, gradeX, 54, gradeW, 30, 8);
+    ctx.fill();
+    ctx.strokeStyle = '#fef08a';
+    ctx.lineWidth = 1.6;
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+  } else {
+    ctx.fillStyle = isVictory ? '#9e2144' : '#563e34';
+    drawRoundedRect(ctx, gradeX, 54, gradeW, 30, 8);
+    ctx.fill();
+    ctx.fillStyle = '#fef08a';
+  }
   ctx.fillText(gradeText, gradeX + 13, 69);
+
+  const headerStamps: { text: string; bg: string; border: string; ink: string; lineWidth: number }[] = [];
+  if (easter.pureCamp) {
+    headerStamps.push({
+      text: `✦ ALL ${easter.pureCamp.toUpperCase()}`,
+      bg: '#fffbeb',
+      border: CAMP_HEX[easter.pureCamp],
+      ink: easter.pureCamp === 'angel' ? '#a16207' : CAMP_HEX[easter.pureCamp],
+      lineWidth: 2,
+    });
+  }
+  if (easter.hasBirthdayIdol) {
+    headerStamps.push({
+      text: '🎂 BIRTHDAY LIVE',
+      bg: '#fef3c7',
+      border: '#d97706',
+      ink: '#92400e',
+      lineWidth: 1.8,
+    });
+  }
+  let stampX = gradeX + gradeW + 8;
+  const maxStampRight = cardX + cardW - 120;
+  ctx.font = `900 12px ${FONT_SANS}`;
+  for (const st of headerStamps) {
+    const w = ctx.measureText(st.text).width + 20;
+    if (stampX + w > maxStampRight) break;
+    ctx.fillStyle = st.bg;
+    ctx.strokeStyle = st.border;
+    ctx.lineWidth = st.lineWidth;
+    drawRoundedRect(ctx, stampX, 55, w, 28, 8);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = st.ink;
+    ctx.fillText(st.text, stampX + 10, 69);
+    stampX += w + 8;
+  }
 
   ctx.textAlign = 'right';
   ctx.font = `700 15px ${FONT_NUM}`;
@@ -740,16 +837,17 @@ export async function downloadRunSharePoster(
     run.relicIds.forEach((rid, idx) => {
       const { x: tx, y: ty, w: tileSize } = relicCoords[idx];
       const rel = RELIC_MAP[rid];
-      const borderCol =
-        rel?.rarity === 'rare'
+      const borderCol = rel?.hidden
+        ? '#eab308'
+        : rel?.rarity === 'rare'
           ? '#d97706'
           : rel?.rarity === 'cursed'
             ? '#e11d48'
             : '#8c6b53';
 
-      ctx.fillStyle = '#fff8eb';
+      ctx.fillStyle = rel?.hidden ? '#fefce8' : '#fff8eb';
       ctx.strokeStyle = borderCol;
-      ctx.lineWidth = rel?.rarity === 'rare' || rel?.rarity === 'cursed' ? 2.2 : 1.5;
+      ctx.lineWidth = rel?.rarity === 'rare' || rel?.rarity === 'cursed' || rel?.hidden ? 2.4 : 1.5;
       drawRoundedRect(ctx, tx, ty, tileSize, tileSize, 9);
       ctx.fill();
       ctx.stroke();

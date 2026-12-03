@@ -12,10 +12,11 @@ import {
 } from '../data/assetManifest';
 import { ENEMY_MAP } from '../data/enemies';
 import { IDOLS, IDOL_MAP } from '../data/idols';
-import { RELIC_MAP } from '../data/relics';
+import { OWNER_RELIC_MAP, RELIC_MAP } from '../data/relics';
 import { CAMP_SYNERGIES, UNIT_SYNERGIES } from '../data/synergies';
 import { computeEffectiveMaxHp, computePartySynergies, getScaledEnemyPreview } from '../engine/battleEngine';
 import type {
+  BattleEnemyState,
   BattleIdolState,
   BattleLogEntry,
   BattleState,
@@ -32,7 +33,7 @@ import type {
   UnitSynergyConfig,
 } from '../types/game';
 import { getHpTextClass } from '../utils/hpColor';
-import { computeRunGrade, downloadRunSharePoster } from '../utils/sharePoster';
+import { computeRunEasterBadges, computeRunGrade, downloadRunSharePoster } from '../utils/sharePoster';
 import { GameIcon } from './GameIcons';
 import { KeywordText, KeywordTrigger } from './KeywordText';
 import { SpriteImg } from './SpriteImg';
@@ -334,6 +335,7 @@ function CompactDetailModal({
   iconStyle,
   tags,
   summary,
+  extra,
   onClose,
 }: {
   title: string;
@@ -342,6 +344,7 @@ function CompactDetailModal({
   iconStyle?: CSSProperties;
   tags: ReactNode;
   summary: string;
+  extra?: ReactNode;
   onClose: () => void;
 }) {
   return (
@@ -369,6 +372,7 @@ function CompactDetailModal({
             <p style={{ margin: 0, lineHeight: 1.55 }}><KeywordText text={summary} /></p>
           </div>
         </div>
+        {extra}
       </div>
     </div>
   );
@@ -376,13 +380,18 @@ function CompactDetailModal({
 
 export function RelicDetailModal({
   relic,
+  rosterIdolIds,
+  deployedIdolIds,
   onClose,
 }: {
   relic: RelicConfig;
+  rosterIdolIds?: Set<IdolId>;
+  deployedIdolIds?: Set<IdolId>;
   onClose: () => void;
 }) {
-  const rarityLabel =
-    relic.rarity === 'starter'
+  const rarityLabel = relic.hidden
+    ? '隐藏遗物'
+    : relic.rarity === 'starter'
       ? '初始遗物'
       : relic.rarity === 'rare'
         ? '稀有遗物'
@@ -390,21 +399,42 @@ export function RelicDetailModal({
           ? '双刃遗物'
           : '普通遗物';
 
+  const ownerInfo = OWNER_RELIC_MAP[relic.id];
+  const showOwnerEffect = Boolean(ownerInfo && rosterIdolIds?.has(ownerInfo.idolId));
+  const isOwnerDeployed = Boolean(ownerInfo && deployedIdolIds?.has(ownerInfo.idolId));
+
   return (
     <CompactDetailModal
       title={`剧场遗物 · ${relic.name}`}
       sprite={getRelicAsset(relic.id)}
       alt={relic.name}
-      iconStyle={{ borderColor: relic.rarity === 'cursed' ? '#e11d48' : undefined }}
+      iconStyle={{ borderColor: relic.rarity === 'cursed' ? '#e11d48' : relic.hidden ? '#eab308' : undefined }}
       tags={
         <span
-          className={`pixel-tag ${relic.rarity === 'cursed' ? 'tag-cursed' : relic.rarity === 'rare' ? 'tag-gold' : ''}`}
+          className={`pixel-tag ${relic.rarity === 'cursed' ? 'tag-cursed' : relic.rarity === 'rare' || relic.hidden ? 'tag-gold' : ''}`}
           style={{ alignSelf: 'flex-start' }}
         >
           {rarityLabel}
         </span>
       }
       summary={relic.summary}
+      extra={
+        showOwnerEffect && ownerInfo ? (
+          <div className="surface-callout-warm" style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 6, flexWrap: 'wrap' }}>
+              <strong style={{ fontSize: 12.5, color: 'var(--accent-gold-ink)' }}>
+                ✦ 物归原主 · {IDOL_MAP[ownerInfo.idolId].name}
+              </strong>
+              <span className={`pixel-tag ${isOwnerDeployed ? 'tag-active' : ''}`} style={{ fontSize: 10 }}>
+                {isOwnerDeployed ? '已生效' : '需上阵/后援生效'}
+              </span>
+            </div>
+            <div style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+              <KeywordText text={ownerInfo.label} />
+            </div>
+          </div>
+        ) : undefined
+      }
       onClose={onClose}
     />
   );
@@ -477,23 +507,27 @@ export function SkillDetailModal({
 
 export function EnemyDetailModal({
   enemyId,
+  liveEnemy,
   difficulty = 'normal',
   act,
   onClose,
 }: {
   enemyId: EnemyId;
+  liveEnemy?: BattleEnemyState;
   difficulty?: Difficulty;
   act?: 1 | 2 | 3 | 4;
   onClose: () => void;
 }) {
   const enemy = ENEMY_MAP[enemyId];
   const scaled = getScaledEnemyPreview(enemyId, difficulty, act);
+  const displayName = liveEnemy?.name ?? enemy.name;
+
   return (
     <div className="modal-backdrop" onClick={onClose}>
       <div className="modal-panel pixel-box" style={{ maxWidth: 520 }} onClick={(e) => e.stopPropagation()}>
         <div className="section-heading">
           <div className="heading-title">
-            <span>敌方情报 · {enemy.name}</span>
+            <span>敌方情报 · {displayName}</span>
           </div>
           <div className="heading-actions">
             <button type="button" className="pixel-btn btn-sm" onClick={onClose}>
@@ -505,12 +539,14 @@ export function EnemyDetailModal({
           <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
             <SpriteImg
               sprite={getEnemyAsset(enemyId)}
-              alt={enemy.name}
+              alt={displayName}
               style={{
                 width: 72,
                 height: 72,
                 borderRadius: 8,
-                border: '1.5px solid var(--border-dark)',
+                border: liveEnemy?.isRainbowRare
+                  ? '2px solid #fbbf24'
+                  : '1.5px solid var(--border-dark)',
                 background: '#171336',
                 flexShrink: 0,
               }}
@@ -518,25 +554,34 @@ export function EnemyDetailModal({
             <div style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 12 }}>
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
                 <span className="pixel-tag">
-                  Act {enemy.act} · {enemy.tier === 'boss' ? '守关头目' : enemy.tier === 'elite' ? '强敌精英' : '普通魔物'}
+                  Act {act ?? enemy.act} ·{' '}
+                  {(liveEnemy?.tier ?? enemy.tier) === 'boss'
+                    ? '守关头目'
+                    : (liveEnemy?.tier ?? enemy.tier) === 'elite'
+                      ? '强敌精英'
+                      : '普通魔物'}
                 </span>
+                {liveEnemy?.isRainbowRare && (
+                  <span className="pixel-tag tag-gold">🌈 稀有异变</span>
+                )}
                 {difficulty === 'million_mix' && (
                   <span className="pixel-tag tag-gold">MM 难度</span>
                 )}
               </div>
               <div>
-                生命 <span className="num-readout">{scaled.maxHp}</span> · 攻击{' '}
-                <span className="num-readout">{scaled.atk}</span> · 起始护盾{' '}
-                <span className="num-readout">{scaled.armorStart}</span>
+                生命 <span className="num-readout">{liveEnemy?.maxHp ?? scaled.maxHp}</span> · 攻击{' '}
+                <span className="num-readout">{liveEnemy?.atk ?? scaled.atk}</span> ·{' '}
+                {liveEnemy ? '当前护盾' : '起始护盾'}{' '}
+                <span className="num-readout">{liveEnemy?.armor ?? scaled.armorStart}</span>
               </div>
             </div>
           </div>
           <p style={{ margin: 0, fontSize: 12.5, lineHeight: 1.55, color: 'var(--ink-secondary)' }}>
-            {enemy.flavorBio}
+            {liveEnemy?.flavorBio ?? enemy.flavorBio}
           </p>
           <div className="detail-skill-card">
             <strong>行动循环</strong>
-            {scaled.intents.map((it, idx) => (
+            {(liveEnemy?.customIntents ?? scaled.intents).map((it, idx) => (
               <div key={idx} style={{ fontSize: 12, marginTop: 3 }}>
                 {idx + 1}. {it.label}
                 {it.type === 'backline_attack'
@@ -551,7 +596,9 @@ export function EnemyDetailModal({
                           ? '【蓄力必杀】'
                           : it.type === 'debuff'
                             ? '【攻击·施加虚弱】'
-                            : ''}
+                            : it.type === 'escape'
+                              ? '【回合末携宝逃离 · 逃跑无惩罚】'
+                              : ''}
                 {it.power
                   ? `（威力 ${it.power}${(it.hits ?? 1) > 1 ? ` ×${it.hits}` : ''}${it.shieldPierceRatio ? ` · 穿盾 ${Math.round(it.shieldPierceRatio * 100)}%` : ''}）`
                   : ''}
@@ -874,7 +921,7 @@ export function BattleInfoModal({
   idol: BattleIdolState | null;
   onInspectIdol: (id: IdolId, stars: 1 | 2 | 3) => void;
   onInspectRelic: (rid: string) => void;
-  onInspectEnemy: (eid: EnemyId) => void;
+  onInspectEnemy: (eid: EnemyId, liveEnemy?: BattleEnemyState) => void;
   onInspectCamp?: (camp: Camp) => void;
   onOpenGuide?: () => void;
   onClose: () => void;
@@ -1013,7 +1060,7 @@ export function BattleInfoModal({
                 className="icon-inspect-btn"
                 onClick={() => {
                   onClose();
-                  onInspectEnemy(targeted.configId);
+                  onInspectEnemy(targeted.configId, targeted);
                 }}
                 aria-label={`查看 ${targeted.name} 图鉴`}
               >
@@ -1670,6 +1717,8 @@ export function RunSummaryView({
   const activatedUnits = UNIT_SYNERGIES.filter((u) => activeUnitIds.includes(u.id));
   const partialUnits = UNIT_SYNERGIES.filter((u) => partialUnitIds.includes(u.id));
   const gradeInfo = computeRunGrade(run, isVictory);
+  const isTripleSPlus = gradeInfo.grade === 'SSS+';
+  const easterBadges = computeRunEasterBadges(run, isVictory);
 
   const handleDownloadPoster = async () => {
     if (exportStatus === 'saving') return;
@@ -1701,6 +1750,13 @@ export function RunSummaryView({
                 <stop offset="0%" stopColor="#fffdf9" />
                 <stop offset="78%" stopColor="#faf3e5" />
                 <stop offset="100%" stopColor="#f4e7d2" />
+              </linearGradient>
+              <linearGradient id="playbillRainbowBorder" x1="0%" y1="0%" x2="100%" y2="100%">
+                <stop offset="0%" stopColor="#ff4d94" />
+                <stop offset="25%" stopColor="#ffd84d" />
+                <stop offset="50%" stopColor="#4cb5ff" />
+                <stop offset="75%" stopColor="#c084fc" />
+                <stop offset="100%" stopColor="#ff4d94" />
               </linearGradient>
               <clipPath id="playbillTicketClip">
                 <path d={ticketSvgMetrics.path} />
@@ -1739,7 +1795,12 @@ export function RunSummaryView({
               strokeWidth={2}
               strokeDasharray="6 5"
             />
-            <path d={ticketSvgMetrics.path} fill="none" stroke="#d4972a" strokeWidth={2} />
+            <path
+              d={ticketSvgMetrics.path}
+              fill="none"
+              stroke={isTripleSPlus ? 'url(#playbillRainbowBorder)' : '#d4972a'}
+              strokeWidth={isTripleSPlus ? 3.2 : 2}
+            />
           </svg>
         )}
         {/* Band 1: Finale Header */}
@@ -1750,15 +1811,36 @@ export function RunSummaryView({
                 {run.difficulty === 'million_mix' ? 'Million Mix · 4幕真结局' : '普通模式 · 3幕公演'}
               </span>
               <span
-                className="pixel-tag playbill-grade-pill"
-                style={{
-                  background: isVictory ? '#9e2144' : '#563e34',
-                  color: '#fef08a',
-                  borderColor: 'var(--border-gold)',
-                }}
+                className={`pixel-tag playbill-grade-pill${isTripleSPlus ? ' playbill-rainbow-tag' : ''}`}
+                style={
+                  isTripleSPlus
+                    ? undefined
+                    : {
+                        background: isVictory ? '#9e2144' : '#563e34',
+                        color: '#fef08a',
+                        borderColor: 'var(--border-gold)',
+                      }
+                }
               >
                 {gradeInfo.grade} · {gradeInfo.label}
               </span>
+              {easterBadges.pureCamp && (
+                <span
+                  className="pixel-tag playbill-foil-stamp"
+                  style={{
+                    borderColor: CAMP_BORDER_LIGHT[easterBadges.pureCamp],
+                    color:
+                      easterBadges.pureCamp === 'angel'
+                        ? '#a16207'
+                        : CAMP_BORDER_LIGHT[easterBadges.pureCamp],
+                  }}
+                >
+                  ✦ ALL {easterBadges.pureCamp.toUpperCase()}
+                </span>
+              )}
+              {easterBadges.hasBirthdayIdol && (
+                <span className="pixel-tag playbill-foil-stamp">🎂 BIRTHDAY LIVE</span>
+              )}
             </div>
             <span className="playbill-cast-count">
               集结伙伴 {Object.keys(run.roster).length}/{IDOLS.length}

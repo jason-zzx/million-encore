@@ -649,6 +649,28 @@ def draw_quick_encore_charge() -> Image.Image:
     return add_pixel_outline(img)
 
 
+def draw_p_business_card() -> Image.Image:
+    """765PRO Producer business card with tri-color header stripe and gold P emblem."""
+    img = new_canvas()
+    d = ImageDraw.Draw(img)
+    # Ivory card body with warm gold edge shadow
+    px_rect(d, 4, 8, 27, 23, (238, 198, 112, 255))
+    px_rect(d, 5, 9, 26, 22, (255, 251, 240, 255))
+    # Tri-color Princess / Fairy / Angel stripe across top
+    px_rect(d, 5, 9, 12, 10, (255, 77, 148, 255))
+    px_rect(d, 13, 9, 19, 10, (76, 181, 255, 255))
+    px_rect(d, 20, 9, 26, 10, (255, 216, 77, 255))
+    # Gold 765PRO emblem box on left
+    px_rect(d, 7, 13, 12, 19, (212, 151, 42, 255))
+    px_rect(d, 8, 14, 11, 18, (255, 225, 90, 255))
+    px_rect(d, 9, 15, 10, 16, (158, 33, 68, 255))
+    # Crisp printed lines on right
+    px_rect(d, 15, 13, 24, 14, (74, 47, 38, 255))
+    px_rect(d, 15, 16, 22, 17, (140, 107, 83, 255))
+    px_rect(d, 15, 19, 24, 20, (186, 142, 68, 255))
+    return add_pixel_outline(img)
+
+
 RELIC_GENERATORS = {
     "theater_ticket": draw_theater_ticket,
     "anna_handheld": draw_anna_handheld,
@@ -676,6 +698,7 @@ RELIC_GENERATORS = {
     "tristar_baton": draw_tristar_baton,
     "hanasakuya_fan": draw_hanasakuya_fan,
     "tintme_picture_book": draw_tintme_picture_book,
+    "p_business_card": draw_p_business_card,
 }
 
 def generate_camp_logo(camp: str) -> Image.Image:

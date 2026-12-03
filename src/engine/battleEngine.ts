@@ -1,6 +1,7 @@
 import { CARD_MAP } from '../data/cards';
 import { ENEMY_MAP } from '../data/enemies';
 import { IDOL_MAP } from '../data/idols';
+import { OWNER_RELIC_MAP, RELIC_MAP } from '../data/relics';
 import { UNIT_SYNERGIES } from '../data/synergies';
 import type {
   BattleEnemyState,
@@ -25,6 +26,8 @@ export const MAX_POCKET_CARDS = 3;
 export interface CreateBattleOptions {
   isBoss?: boolean;
   isElite?: boolean;
+  rainbowSlotIndex?: number;
+  battleSource?: 'node' | 'event_fishing';
 }
 
 let battleSeq = 1;
@@ -221,6 +224,94 @@ function makeBattleEnemy(
   };
 }
 
+const ACT_MOB_REF: Record<1 | 2 | 3 | 4, EnemyId> = {
+  1: 'mini_chupa',
+  2: 'death_chuppa',
+  3: 'giroppon_golem',
+  4: 'escape_error',
+};
+
+const ACT_ELITE_REF: Record<1 | 2 | 3 | 4, EnemyId> = {
+  1: 'gyokai_trooper',
+  2: 'dark_sailor',
+  3: 'four_kings_shadow',
+  4: 'akane_doll_mk2',
+};
+
+function makeRainbowChupacabra(
+  idx: number,
+  difficulty: Difficulty,
+  battleAct: 1 | 2 | 3 | 4,
+): BattleEnemyState {
+  const refMob = getScaledEnemyPreview(ACT_MOB_REF[battleAct], difficulty, battleAct);
+  const maxHp = Math.round(refMob.maxHp * 1.15);
+  const armorStart = Math.round(refMob.armorStart * 2.2 + 35);
+  const customIntents: EnemyIntentConfig[] = [
+    {
+      type: 'armor',
+      label: '虹光缩壳',
+      armor: Math.round(refMob.armorStart * 1.3 + 20),
+      power: Math.round(refMob.atk * 0.55),
+    },
+    {
+      type: 'armor',
+      label: '打包战利品…',
+      armor: Math.round(refMob.armorStart * 1.0 + 15),
+      power: 0,
+    },
+    {
+      type: 'escape',
+      label: '溜之大吉！',
+      power: 0,
+    },
+  ];
+  return {
+    ...makeBattleEnemy('mini_chupa', idx, difficulty, battleAct),
+    uid: `rainbow_chupa_${idx}`,
+    name: '虹色卓柏卡布拉',
+    hp: maxHp,
+    maxHp,
+    atk: Math.round(refMob.atk * 0.65),
+    armor: armorStart,
+    currentIntent: customIntents[0],
+    isRainbowRare: true,
+    escaped: false,
+    customIntents,
+    flavorBio:
+      '闪耀着七彩极光、怀抱秘宝的传说级稀有卓柏卡布拉！护盾厚重且会在第 3 回合末尾携宝逃走，在它溜之大吉前击破即可开启三选一珍稀奖励！',
+  };
+}
+
+function makeEnragedPondChupa(
+  difficulty: Difficulty,
+  battleAct: 1 | 2 | 3 | 4,
+): BattleEnemyState {
+  const refElite = getScaledEnemyPreview(ACT_ELITE_REF[battleAct], difficulty, battleAct);
+  const maxHp = Math.round(refElite.maxHp * 1.15);
+  const atk = Math.round(refElite.atk * 1.05);
+  const armorStart = Math.round(refElite.armorStart * 1.2);
+  const customIntents: EnemyIntentConfig[] = [
+    { type: 'attack', label: '暴怒利爪撕咬', power: atk },
+    { type: 'debuff', label: '池塘震慑怪叫', power: Math.round(refElite.atk * 0.85) },
+    { type: 'charge', label: '深潭蓄力暴走…' },
+    { type: 'charged_ult', label: '秘境之主狂怒扑击！', power: Math.round(refElite.atk * 1.85) },
+  ];
+  return {
+    ...makeBattleEnemy('mini_chupa', 0, difficulty, battleAct),
+    uid: 'enraged_pond_chupa_0',
+    name: '池塘暴怒卓柏卡布拉',
+    tier: 'elite',
+    hp: maxHp,
+    maxHp,
+    atk,
+    armor: armorStart,
+    currentIntent: customIntents[0],
+    customIntents,
+    flavorBio:
+      '被金色鱼竿强行拽出水面的秘境池塘之主，狂怒之下战力直逼当前幕强敌精英！击败它可夺得 +55G 与稀有遗物三选一秘宝。',
+  };
+}
+
 function pushEvent(state: BattleState, ev: Omit<BattleEvent, 'id'>): BattleState {
   const nextSeq = state.nextEventSeq + 1;
   return {
@@ -263,7 +354,15 @@ export function createBattleState(
     .filter(Boolean)
     .map((entry) => makeBattleIdol(entry, run.relicIds, run.forecastId, spentGold));
 
-  let enemies = enemyIds.map((eid, i) => makeBattleEnemy(eid, i, run.difficulty, run.act));
+  let enemies = enemyIds.map((eid, i) => {
+    if (options.battleSource === 'event_fishing' && i === 0) {
+      return makeEnragedPondChupa(run.difficulty, run.act);
+    }
+    if (options.rainbowSlotIndex === i) {
+      return makeRainbowChupacabra(i, run.difficulty, run.act);
+    }
+    return makeBattleEnemy(eid, i, run.difficulty, run.act);
+  });
   if (run.relicIds.includes('yuriko_glasses') && enemies.length > 0) {
     enemies = enemies.map((e, i) => (i === 0 ? { ...e, vulnerableTurns: e.vulnerableTurns + 2 } : e));
   }
@@ -271,6 +370,10 @@ export function createBattleState(
   const { campCounts, activeUnitIds, partialUnitIds } = computePartySynergies(
     run.activeOrder,
     run.benchOrder,
+  );
+  const partyIdSet = new Set<IdolId>([...run.activeOrder, ...run.benchOrder]);
+  const ownerMatchedRelics = Object.keys(OWNER_RELIC_MAP).filter(
+    (rid) => run.relicIds.includes(rid) && partyIdSet.has(OWNER_RELIC_MAP[rid].idolId),
   );
 
   // MM starts at 4 AP in Act 1-2, expanding to 5 AP in Act 3-4 when party reaches 5 active slots
@@ -295,6 +398,16 @@ export function createBattleState(
   if (run.relicIds.includes('golden_penlight')) {
     encoreGauge += 12;
   }
+  if (ownerMatchedRelics.includes('mirai_hairpin')) encoreGauge += 6;
+  if (ownerMatchedRelics.includes('marshmallow_jar')) encoreGauge += 6;
+  if (ownerMatchedRelics.includes('unfinished_score')) encoreGauge += 6;
+
+  const ownerPartyShield =
+    (ownerMatchedRelics.includes('marshmallow_jar') ? 6 : 0) +
+    (ownerMatchedRelics.includes('tomoka_sky_fan') ? 8 : 0);
+  if (ownerMatchedRelics.includes('tomoka_sky_fan') && enemies.length > 0) {
+    enemies = enemies.map((e, i) => (i === 0 ? { ...e, weakTurns: e.weakTurns + 1 } : e));
+  }
 
   const startShield =
     (run.relicIds.includes('theater_ticket') ? 8 : 0) +
@@ -303,12 +416,14 @@ export function createBattleState(
     (activeUnitIds.includes('strawberry_pop_moon') ? 20 : 0) +
     (activeUnitIds.includes('team_8th') ? 18 : 0) +
     (activeUnitIds.includes('taurus') ? 15 : 0) +
-    (run.forecastId === 'forecast_visual_prism' ? 18 : 0);
+    (run.forecastId === 'forecast_visual_prism' ? 18 : 0) +
+    ownerPartyShield;
 
   const permAtkStart =
     (run.relicIds.includes('theater_ticket') ? 10 : 0) +
     (activeUnitIds.includes('strawberry_pop_moon') ? 16 : 0) +
-    (activeUnitIds.includes('team_8th') ? 20 : partialUnitIds.includes('team_8th') ? 10 : 0);
+    (activeUnitIds.includes('team_8th') ? 20 : partialUnitIds.includes('team_8th') ? 10 : 0) +
+    (ownerMatchedRelics.includes('unfinished_score') ? 8 : 0);
 
   const hasKotohaBench = bench.some((b) => !b.ko && b.id === 'kotoha');
   const hasHanasakuya = activeUnitIds.includes('hanasakuya');
@@ -317,24 +432,90 @@ export function createBattleState(
     activeUnitIds,
   );
 
-  const styledActive = active.map((idol, idx) => ({
-    ...idol,
-    shield:
-      idol.shield +
-      Math.round(startShield * startShieldMult) +
-      (idx === 0
-        ? (run.relicIds.includes('mirai_hairpin') ? Math.round(14 * startShieldMult) : 0) +
-          (hasKotohaBench ? Math.round(16 * startShieldMult) : 0)
-        : 0),
-    marks: hasHanasakuya && idol.id === 'tsumugi' ? Math.max(idol.marks, 2) : idol.marks,
-    atkBuffPct: Math.min(120, idol.atkBuffPct + permAtkStart),
-  }));
+  const applyOwnerBonusesToIdol = (idol: BattleIdolState, isActive: boolean): BattleIdolState => {
+    const extraShield = isActive
+      ? (idol.id === 'mirai' && ownerMatchedRelics.includes('mirai_hairpin')
+          ? Math.round(15 * startShieldMult)
+          : 0) +
+        (idol.id === 'momoko' && ownerMatchedRelics.includes('momoko_step_stool')
+          ? Math.round(20 * startShieldMult)
+          : 0)
+      : 0;
+    const baseMarks = hasHanasakuya && idol.id === 'tsumugi' ? Math.max(idol.marks, 2) : idol.marks;
+    return {
+      ...idol,
+      shield: idol.shield + extraShield,
+      swordStacks:
+        idol.id === 'shizuka' && ownerMatchedRelics.includes('udon_bowl')
+          ? idol.swordStacks + 1
+          : idol.swordStacks,
+      marks:
+        idol.id === 'tsumugi' && ownerMatchedRelics.includes('tsumugi_kimono_ribbon')
+          ? baseMarks + 1
+          : baseMarks,
+      vividOn:
+        idol.vividOn || (idol.id === 'anna' && ownerMatchedRelics.includes('anna_handheld')),
+      nextCritGuaranteed:
+        idol.nextCritGuaranteed ||
+        (idol.id === 'yuriko' && ownerMatchedRelics.includes('yuriko_glasses')),
+      evadeCharges:
+        idol.id === 'umi' && ownerMatchedRelics.includes('umi_ballet_shoes')
+          ? Math.max(1, idol.evadeCharges)
+          : idol.evadeCharges,
+      atkBuffPct: Math.min(120, idol.atkBuffPct + permAtkStart),
+    };
+  };
 
-  const styledBench = bench.map((idol) => ({
-    ...idol,
-    marks: hasHanasakuya && idol.id === 'tsumugi' ? Math.max(idol.marks, 2) : idol.marks,
-    atkBuffPct: Math.min(120, idol.atkBuffPct + permAtkStart),
-  }));
+  const styledActive = active.map((idol, idx) =>
+    applyOwnerBonusesToIdol(
+      {
+        ...idol,
+        shield:
+          idol.shield +
+          Math.round(startShield * startShieldMult) +
+          (idx === 0
+            ? (run.relicIds.includes('mirai_hairpin') ? Math.round(14 * startShieldMult) : 0) +
+              (hasKotohaBench ? Math.round(16 * startShieldMult) : 0)
+            : 0),
+      },
+      true,
+    ),
+  );
+
+  const styledBench = bench.map((idol) => applyOwnerBonusesToIdol(idol, false));
+
+  const initialEvents: BattleEvent[] = [];
+  const initialLogs: BattleLogEntry[] = [
+    {
+      id: 1,
+      turn: 1,
+      side: 'system',
+      text: `遭遇敌阵：${enemies.map((e) => e.name).join('、')}，第 1 回合开始！`,
+      color: '#ffe15a',
+    },
+  ];
+  let seq = 2;
+  for (const rid of ownerMatchedRelics) {
+    const owner = OWNER_RELIC_MAP[rid];
+    const relName = RELIC_MAP[rid]?.name ?? rid;
+    initialEvents.push({
+      id: seq,
+      kind: 'status',
+      vfx: 'buff',
+      targetIdolId: owner.idolId,
+      text: '✦ 物归原主',
+      color: '#ffe15a',
+    });
+    seq += 1;
+    initialLogs.push({
+      id: seq,
+      turn: 1,
+      side: 'system',
+      text: `✦ 物归原主（${IDOL_MAP[owner.idolId].name} × ${relName}）：${owner.label}！`,
+      color: '#ffe15a',
+    });
+    seq += 1;
+  }
 
   return {
     battleId: `b_${Date.now()}_${battleSeq}`,
@@ -342,6 +523,7 @@ export function createBattleState(
     difficulty: run.difficulty,
     isBoss: Boolean(options.isBoss),
     isElite: Boolean(options.isElite),
+    battleSource: options.battleSource ?? 'node',
     turn: 1,
     ap: startAp,
     maxAp,
@@ -383,18 +565,13 @@ export function createBattleState(
     resonancesThisBattle: 0,
     ultimatesThisBattle: 0,
     armorBreaksThisBattle: 0,
+    pCardSaveUsed: false,
+    lucky765Used: false,
+    lucky39Used: false,
     status: 'ongoing',
-    events: [],
-    combatLogs: [
-      {
-        id: 1,
-        turn: 1,
-        side: 'system',
-        text: `遭遇敌阵：${enemies.map((e) => e.name).join('、')}，第 1 回合开始！`,
-        color: '#ffe15a',
-      },
-    ],
-    nextEventSeq: 2,
+    events: initialEvents,
+    combatLogs: initialLogs,
+    nextEventSeq: seq,
   };
 }
 
@@ -973,6 +1150,7 @@ function applyDamageToEnemy(
   if (workingEnemy.hp <= 0) {
     next = refreshSelectedEnemy(next);
   }
+  next = checkLuckyNumber(next, res.dmg, workingEnemy.uid, idol.id);
   next = checkBattleVictory(next);
   return checkBossPhaseTransitions(next, Boolean(options.isEnemyTurn));
 }
@@ -1059,6 +1237,7 @@ function gainCombatFunds(state: BattleState, amount: number, sourceLabel: string
         '#fbbf24',
       );
       if (updatedEnemy.hp <= 0) next = refreshSelectedEnemy(next);
+      next = checkLuckyNumber(next, dmg, target.uid);
       next = checkBattleVictory(next);
       next = checkBossPhaseTransitions(next);
     }
@@ -1095,6 +1274,7 @@ function triggerSkyFanBlast(state: BattleState, ratio = 0.5): BattleState {
     `【朋花的天空羽扇】将全队 ${totalShield} 点护盾化为 ${Math.round(ratio * 100)}% 星光轰炸 → 全体敌人 -${dmg} 穿透伤害！`,
     '#7dd3fc',
   );
+  next = checkLuckyNumber(next, dmg);
   next = checkBattleVictory(refreshSelectedEnemy(next));
   return checkBossPhaseTransitions(next);
 }
@@ -1161,6 +1341,7 @@ function healSingleIdol(
       text: `+${gainedHp}${shieldTxt}`,
       color: '#4dffb8',
     });
+    next = checkLuckyNumber(next, gainedHp, undefined, resolvedId);
   }
   return next;
 }
@@ -1175,20 +1356,22 @@ function healParty(
   const mult = getHealMult(state);
   const matsuriStar3Active = state.active.some((a) => !a.ko && a.id === 'matsuri' && a.stars >= 3);
   const hasHelloAngel = state.activeUnitIds.includes('hello_your_angel');
+  const healEvents: { idolId: IdolId; gain: number }[] = [];
 
   let next: BattleState = {
     ...state,
-    active: state.active.map((idol) =>
-      idol.ko
-        ? idol
-        : applyIdolHeal(
-            idol,
-            isPct ? idol.maxHp * pctOrFlat : pctOrFlat,
-            mult,
-            matsuriStar3Active,
-            hasHelloAngel,
-          ).idol,
-    ),
+    active: state.active.map((idol) => {
+      if (idol.ko) return idol;
+      const res = applyIdolHeal(
+        idol,
+        isPct ? idol.maxHp * pctOrFlat : pctOrFlat,
+        mult,
+        matsuriStar3Active,
+        hasHelloAngel,
+      );
+      if (res.gain > 0) healEvents.push({ idolId: idol.id, gain: res.gain });
+      return res.idol;
+    }),
   };
   const amtText = isPct ? `+${Math.round(pctOrFlat * 100)}% 生命` : `+${Math.round(pctOrFlat * mult)} 生命`;
   next = pushEvent(next, {
@@ -1205,6 +1388,9 @@ function healParty(
     `${actorId ? IDOL_MAP[actorId].name : '全队'} 治疗回复：全体出战偶像 ${amtText}${matsuriStar3Active ? '（★3溢出转盾）' : ''}`,
     '#4dffb8',
   );
+  for (const h of healEvents) {
+    next = checkLuckyNumber(next, h.gain, undefined, h.idolId);
+  }
   return next;
 }
 
@@ -1257,6 +1443,47 @@ function refreshSelectedEnemy(state: BattleState): BattleState {
   if (cur) return state;
   const firstAlive = state.enemies.find((e) => e.hp > 0);
   return { ...state, selectedEnemyUid: firstAlive?.uid ?? null };
+}
+
+function checkLuckyNumber(
+  state: BattleState,
+  value: number,
+  targetEnemyUid?: string,
+  targetIdolId?: IdolId,
+): BattleState {
+  if (value <= 0) return state;
+  let next = state;
+  if (!next.lucky765Used && (value === 765 || (value > 765 && value % 1000 === 765))) {
+    next = { ...next, lucky765Used: true };
+    next = gainCombatFunds(next, 39, '765 幸运数字');
+    next = pushEvent(next, {
+      kind: 'status',
+      vfx: 'buff',
+      targetEnemyUid,
+      targetIdolId,
+      subtitle: 'lucky',
+      text: '✦ 765 LUCKY! +39G',
+      color: '#ffe15a',
+      delayGroup: 1,
+    });
+    next = pushLog(next, 'system', `✦ 765 LUCKY! 命中幸运数字 ${value}，额外获得 +39G！`, '#ffe15a');
+  }
+  if (!next.lucky39Used && (value === 39 || value === 390)) {
+    next = { ...next, lucky39Used: true };
+    next = addEncore(next, 13);
+    next = pushEvent(next, {
+      kind: 'status',
+      vfx: 'buff',
+      targetEnemyUid,
+      targetIdolId,
+      subtitle: 'lucky',
+      text: '✦ 39! +13% Encore',
+      color: '#ffe15a',
+      delayGroup: 1,
+    });
+    next = pushLog(next, 'system', `✦ 39! 命中感谢数字 ${value}，额外充能 +13% Encore！`, '#ffe15a');
+  }
+  return next;
 }
 
 function checkBattleVictory(state: BattleState): BattleState {
@@ -1315,6 +1542,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
       color: '#ff5c93',
     });
     next = pushLog(next, 'system', `【Vo×3 穿透和声】全体敌人受到 ${dmg} 穿透伤害并陷入 2 回合破甲与 1 回合虚弱！`, '#ff5c93');
+    next = checkLuckyNumber(next, dmg);
     next = checkBattleVictory(refreshSelectedEnemy(next));
     next = checkBossPhaseTransitions(next);
   } else if (unique.size === 1 && track[0] === 'dance') {
@@ -1380,6 +1608,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
           color: '#efb864',
         });
         next = pushLog(next, 'system', `【TIntMe!】Vi×3 触发全队总护盾 60% 穿透反击 → ${target.name} -${dmg} HP！`, '#efb864');
+        next = checkLuckyNumber(next, dmg, target.uid);
         next = checkBattleVictory(refreshSelectedEnemy(next));
         next = checkBossPhaseTransitions(next);
       }
@@ -1457,6 +1686,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
       `【${msg}】敌方全体陷入 2 回合虚弱${stunnedCharging ? '，大招蓄力已被彻底打断并失衡破甲！' : '！'}`,
       '#ffe15a',
     );
+    next = checkLuckyNumber(next, dmg);
     next = checkBattleVictory(refreshSelectedEnemy(next));
     next = checkBossPhaseTransitions(next);
   }
@@ -3596,22 +3826,26 @@ function hitSingleActiveIdol(
   const shieldAbsorb = Math.min(target.shield, blockableDmg);
   const hpLoss = pierceDmg + (blockableDmg - shieldAbsorb);
   const nextHp = Math.max(0, target.hp - hpLoss);
+  const pCardSaved =
+    nextHp <= 0 && state.relicIds.includes('p_business_card') && !state.pCardSaveUsed;
+  const finalHp = pCardSaved ? Math.min(target.maxHp, 76) : nextHp;
+  const finalShield = target.shield - shieldAbsorb + (pCardSaved ? 39 : 0);
 
   let active = state.active.map((a, idx) =>
     idx === targetIdx
       ? {
           ...a,
-          shield: target.shield - shieldAbsorb,
-          hp: nextHp,
-          ko: nextHp <= 0,
-          weakTurns: nextHp <= 0 ? 0 : a.weakTurns,
+          shield: finalShield,
+          hp: finalHp,
+          ko: finalHp <= 0,
+          weakTurns: finalHp <= 0 ? 0 : a.weakTurns,
         }
       : a,
   );
   let bench = [...state.bench];
 
   let next = pushEvent(
-    { ...state, active, bench },
+    { ...state, active, bench, pCardSaveUsed: state.pCardSaveUsed || pCardSaved },
     {
       kind: 'damage',
       vfx: 'enemy_attack',
@@ -3630,8 +3864,32 @@ function hitSingleActiveIdol(
     `${enemyName}「${attackLabel ?? '攻击'}」→ ${IDOL_MAP[target.id].name} -${hpLoss} HP${shieldMsg}${pierceMsg}`,
     '#ff6b8b',
   );
+  if (hpLoss > 0) {
+    next = checkLuckyNumber(next, hpLoss, sourceEnemyUid, target.id);
+  }
 
-  if (nextHp <= 0) {
+  if (pCardSaved) {
+    next = pushEvent(next, {
+      kind: 'bubble',
+      actorId: target.id,
+      text: '交给制作人吧！',
+      color: '#ffe15a',
+    });
+    next = pushEvent(next, {
+      kind: 'status',
+      vfx: 'shield',
+      targetIdolId: target.id,
+      delayGroup: 1,
+      text: '名片护体 76HP/+39盾',
+      color: '#ffe15a',
+    });
+    next = pushLog(
+      next,
+      'system',
+      `【制作人的名片】挡下致命一击！${IDOL_MAP[target.id].name} 保留 ${finalHp} 点生命并获得 +39 护盾！`,
+      '#ffe15a',
+    );
+  } else if (nextHp <= 0) {
     next = pushEvent(next, {
       kind: 'ko',
       targetIdolId: target.id,
@@ -3728,14 +3986,40 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
   const pierce = intent.shieldPierceRatio ?? 0;
 
   // Emit overhead enemy battle line
-  const quote = cfg.battleLines[(next.turn + enemyIdx) % cfg.battleLines.length];
+  const quotePool = enemy.isRainbowRare
+    ? ['チュパ☆（亮晶晶的宝物可不会交出去！）', '虹光闪烁！快抓不住啦！', 'チュパパ～♪']
+    : cfg.battleLines;
+  const quote = quotePool[(next.turn + enemyIdx) % quotePool.length];
   if (quote) {
     next = pushEvent(next, {
       kind: 'bubble',
       sourceEnemyUid: enemy.uid,
       text: quote,
-      color: '#ff6b8b',
+      color: enemy.isRainbowRare ? '#ffe15a' : '#ff6b8b',
     });
+  }
+
+  if (intent.type === 'escape') {
+    next = {
+      ...next,
+      enemies: next.enemies.map((e, i) => (i === enemyIdx ? { ...e, hp: 0, escaped: true } : e)),
+    };
+    next = pushEvent(next, {
+      kind: 'bubble',
+      sourceEnemyUid: enemy.uid,
+      text: 'チュパパ～！（溜之大吉♪）',
+      color: '#fbbf24',
+    });
+    next = pushEvent(next, {
+      kind: 'status',
+      vfx: 'buff',
+      sourceEnemyUid: enemy.uid,
+      text: '溜之大吉！',
+      color: '#fbbf24',
+    });
+    next = pushLog(next, 'enemy', `${enemy.name} 抱着战利品溜之大吉了！`, '#fbbf24');
+    next = refreshSelectedEnemy(next);
+    return checkBattleVictory(next);
   }
 
   if (intent.type === 'stunned') {
@@ -3872,9 +4156,11 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
 
   if (next.status !== 'ongoing' || !isSourceEnemyAlive(next, enemy.uid)) return next;
 
-  const nextIdx = (enemy.intentIndex + 1) % cfg.intents.length;
+  const intentPool = enemy.customIntents ?? cfg.intents;
+  const nextIdx = (enemy.intentIndex + 1) % intentPool.length;
+  const nextRawIntent = intentPool[nextIdx];
   const earlyChargeBarrier =
-    cfg.intents[nextIdx].type === 'charge' && enemy.interruptCount >= 1
+    nextRawIntent.type === 'charge' && enemy.interruptCount >= 1
       ? Math.max(18, Math.round(enemy.maxHp * 0.06))
       : 0;
   next = {
@@ -3884,10 +4170,12 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
         ? {
             ...e,
             intentIndex: nextIdx,
-            currentIntent: scaleEnemyIntent(cfg.intents[nextIdx], enemy.configId, next.difficulty, next.act),
+            currentIntent: enemy.customIntents
+              ? nextRawIntent
+              : scaleEnemyIntent(nextRawIntent, enemy.configId, next.difficulty, next.act),
             armor: e.armor + earlyChargeBarrier,
             chargeInterruptHits:
-              enemy.currentIntent.type === 'charge' && cfg.intents[nextIdx].type === 'charged_ult'
+              enemy.currentIntent.type === 'charge' && nextRawIntent.type === 'charged_ult'
                 ? e.chargeInterruptHits
                 : 0,
             vulnerableTurns: Math.max(0, e.vulnerableTurns - 1),
@@ -4028,7 +4316,8 @@ export function applyPostBattleToRoster(run: RunState, battle: BattleState): Run
     };
   }
 
-  let goldEarned = battle.enemies.reduce((sum, e) => sum + ENEMY_MAP[e.configId].goldReward, 0);
+  const defeatedEnemies = battle.enemies.filter((e) => !e.escaped);
+  let goldEarned = defeatedEnemies.reduce((sum, e) => sum + ENEMY_MAP[e.configId].goldReward, 0);
   if (battle.campCounts.angel >= 2) goldEarned = Math.round(goldEarned * 1.25);
   if (run.forecastId === 'forecast_gold_rush') goldEarned = Math.round(goldEarned * 1.3);
   if (run.relicIds.includes('kotori_tea')) goldEarned += 15;
@@ -4040,13 +4329,13 @@ export function applyPostBattleToRoster(run: RunState, battle: BattleState): Run
     activeOrder: battle.active.map((a) => a.id),
     benchOrder: battle.bench.map((b) => b.id),
     pocketCards: [...battle.pocketCards].slice(0, MAX_POCKET_CARDS),
-    defeatedEnemyIds: [...new Set([...(run.defeatedEnemyIds ?? []), ...battle.enemies.map((e) => e.configId)])],
+    defeatedEnemyIds: [...new Set([...(run.defeatedEnemyIds ?? []), ...defeatedEnemies.map((e) => e.configId)])],
     triggeredUnitIds: [...new Set([...(run.triggeredUnitIds ?? []), ...battle.activeUnitIds])],
     funds: battle.fundsSnapshot + goldEarned,
     stats: {
       battlesWon: run.stats.battlesWon + 1,
       totalTurns: run.stats.totalTurns + battle.turn,
-      enemiesDefeated: run.stats.enemiesDefeated + battle.enemies.length,
+      enemiesDefeated: run.stats.enemiesDefeated + defeatedEnemies.length,
       resonancesTriggered: run.stats.resonancesTriggered + battle.resonancesThisBattle,
       ultimatesUsed: run.stats.ultimatesUsed + battle.ultimatesThisBattle,
     },

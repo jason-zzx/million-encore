@@ -181,6 +181,7 @@ export interface RelicConfig {
   id: string;
   name: string;
   rarity: 'starter' | 'common' | 'rare' | 'cursed';
+  hidden?: boolean;
   summary: string;
   effectKey: string;
   shopPrice: number;
@@ -199,6 +200,7 @@ export interface TheaterEventConfig {
   id: string;
   title: string;
   speakerId: IdolId;
+  isRare?: boolean;
   dialogue: string;
   choices: EventChoiceConfig[];
 }
@@ -229,7 +231,8 @@ export type EnemyIntentType =
   | 'charged_ult'
   | 'summon'
   | 'noise_jam'
-  | 'stunned';
+  | 'stunned'
+  | 'escape';
 
 export interface EnemyIntentConfig {
   type: EnemyIntentType;
@@ -346,6 +349,10 @@ export interface BattleEnemyState {
   chargeInterruptHits: number;
   halfHpTriggered?: boolean;
   isRescueRole?: boolean;
+  isRainbowRare?: boolean;
+  escaped?: boolean;
+  customIntents?: EnemyIntentConfig[];
+  flavorBio?: string;
 }
 
 export type BattleEventKind =
@@ -442,6 +449,10 @@ export interface BattleState {
   resonancesThisBattle: number;
   ultimatesThisBattle: number;
   armorBreaksThisBattle: number;
+  battleSource?: 'node' | 'event_fishing';
+  pCardSaveUsed?: boolean;
+  lucky765Used?: boolean;
+  lucky39Used?: boolean;
   status: 'ongoing' | 'victory' | 'defeat';
   events: BattleEvent[];
   combatLogs: BattleLogEntry[];
@@ -475,11 +486,13 @@ export interface EventOutcomeState {
 export type PendingEncounter =
   | {
       kind: 'loot';
-      source: 'mob' | 'elite' | 'boss';
+      source: 'mob' | 'elite' | 'boss' | 'rainbow' | 'event_fishing';
       relics: string[];
       cards: string[];
       trainingCamp?: Camp;
       trainingUsed?: boolean;
+      rainbowTrainingCamp?: Camp;
+      rainbowRelicId?: string;
       pendingBossAdvance?: boolean;
       rescueMessage?: string;
     }
@@ -496,6 +509,7 @@ export type PendingEncounter =
     }
   | {
       kind: 'shop';
+      isKotoriShop?: boolean;
       recruits: IdolId[];
       trainings: Camp[];
       relics: string[];
