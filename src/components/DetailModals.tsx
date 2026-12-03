@@ -2165,8 +2165,8 @@ export function MasterTrainingModal({
                     background: nextStar === 3 ? 'var(--bg-highlight)' : undefined,
                   }}
                 >
-                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, minWidth: 0 }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
                       <button
                         type="button"
                         className="icon-inspect-btn"
@@ -2180,28 +2180,31 @@ export function MasterTrainingModal({
                           style={{ width: 42, height: 42, borderColor: CAMP_BORDER_LIGHT[cfg.camp], borderWidth: 2 }}
                         />
                       </button>
-                      <div>
+                      <div style={{ flex: 1, minWidth: 0 }}>
                         <div style={{ display: 'flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                          <strong style={{ fontSize: 13 }}>
+                          <strong style={{ fontSize: 13, whiteSpace: 'nowrap' }}>
                             {cfg.name} ★{entry.stars} → ★{nextStar}
                           </strong>
-                          <span
-                            className="pixel-tag"
-                            style={{
-                              fontSize: 10,
-                              padding: '0 5px',
-                              borderColor: CAMP_BORDER_LIGHT[cfg.camp],
-                              color: cfg.camp === 'angel' ? '#a16207' : CAMP_BORDER_LIGHT[cfg.camp],
-                            }}
-                          >
-                            {CAMP_SYNERGIES.find((c) => c.camp === cfg.camp)?.label}
-                          </span>
-                          <span className={`pixel-tag spec-${cfg.specialty}`} style={{ fontSize: 10, padding: '0 5px' }}>
-                            {SPEC_SHORT[cfg.specialty]}
+                          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexShrink: 0 }}>
+                            <span
+                              className="pixel-tag"
+                              style={{
+                                fontSize: 10,
+                                padding: '0 5px',
+                                borderColor: CAMP_BORDER_LIGHT[cfg.camp],
+                                color: cfg.camp === 'angel' ? '#a16207' : CAMP_BORDER_LIGHT[cfg.camp],
+                              }}
+                            >
+                              {CAMP_SYNERGIES.find((c) => c.camp === cfg.camp)?.label}
+                            </span>
+                            <span className={`pixel-tag spec-${cfg.specialty}`} style={{ fontSize: 10, padding: '0 5px' }}>
+                              {SPEC_SHORT[cfg.specialty]}
+                            </span>
                           </span>
                         </div>
                         <div style={{ fontSize: 11, color: 'var(--ink-muted)' }}>
-                          生命 {entry.maxHp} → {nextMaxHp} · 攻击 {curAtk} → {nextAtk}
+                          <span style={{ whiteSpace: 'nowrap' }}>生命 {entry.maxHp} → {nextMaxHp}</span>{' '}
+                          <span style={{ whiteSpace: 'nowrap' }}>攻击 {curAtk} → {nextAtk}</span>
                         </div>
                       </div>
                     </div>

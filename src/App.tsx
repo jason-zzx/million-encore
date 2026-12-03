@@ -3428,17 +3428,16 @@ export function App() {
                   alignItems: 'center',
                   justifyContent: 'space-between',
                   gap: 10,
-                  flexWrap: 'wrap',
                 }}
               >
-                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8, flex: 1, minWidth: 0 }}>
                   <SpriteImg
                     sprite={getTrainingAsset(activeLoot.trainingCamp)}
                     alt={activeLoot.trainingCamp}
                     className="item-icon-frame"
-                    style={{ width: 34, height: 34, padding: 2 }}
+                    style={{ width: 34, height: 34, padding: 2, flexShrink: 0 }}
                   />
-                  <div>
+                  <div style={{ minWidth: 0, flex: 1 }}>
                     <strong>
                       ★ 战后特训：{CAMP_SYNERGIES.find((c) => c.camp === activeLoot.trainingCamp)?.label} 大师特训
                     </strong>
@@ -3754,11 +3753,9 @@ export function App() {
                   className="pixel-btn choice-block-btn"
                   style={{
                     padding: 14,
+                    display: 'block',
                     borderColor: 'var(--border-gold)',
                     background: 'var(--callout-warm-bg)',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
                   }}
                   onClick={() =>
                     setMasterTrainingModal({
@@ -3768,17 +3765,9 @@ export function App() {
                     })
                   }
                 >
-                  <SpriteImg
-                    sprite={getTrainingAsset('angel')}
-                    alt="特别大师特训"
-                    className="item-icon-frame"
-                    style={{ width: 38, height: 38, padding: 3, flexShrink: 0 }}
-                  />
-                  <div>
-                    <strong>★ 特别大师特训（限时偶遇）</strong>
-                    <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
-                      免费指定 1 名未满星偶像升 1 星。
-                    </div>
+                  <strong>★ 特别大师特训（限时偶遇）</strong>
+                  <div style={{ fontSize: 12, color: 'var(--ink-muted)', marginTop: 4 }}>
+                    免费指定 1 名未满星偶像升 1 星。
                   </div>
                 </button>
               )}
