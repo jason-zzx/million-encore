@@ -1171,9 +1171,12 @@ export function App() {
     );
   };
 
-  const handleBattleUpdate = (nextBattle: BattleState) => {
-    const prevSeq = battle?.nextEventSeq ?? 0;
-    const prevPhases = new Map((battle?.enemies ?? []).map((e) => [e.uid, e.phase]));
+  const handleBattleUpdate = (
+    nextBattle: BattleState,
+    prevBattle: BattleState | null = battleRef.current ?? battle,
+  ) => {
+    const prevSeq = prevBattle?.nextEventSeq ?? 0;
+    const prevPhases = new Map((prevBattle?.enemies ?? []).map((e) => [e.uid, e.phase]));
     setBattle(nextBattle);
 
     const enragedBoss = nextBattle.enemies.find(
@@ -1235,12 +1238,8 @@ export function App() {
       const cur = battleRef.current;
       if (!cur) return;
       const afterBurst = usePersonalBurst(cur, idolId);
-      setBattle(afterBurst);
-      if (afterBurst.status === 'victory') {
-        handleBattleVictory(afterBurst, Math.round(1350 / speed));
-      } else if (afterBurst.status === 'defeat') {
-        handleBattleDefeat(afterBurst);
-      } else {
+      handleBattleUpdate(afterBurst, cur);
+      if (afterBurst.status === 'ongoing') {
         setBattlePhase('player');
       }
     }, Math.round(780 / speed));
@@ -1288,12 +1287,8 @@ export function App() {
       if (!cur) return;
       audioEngine.playCutInImpact();
       const afterUlt = useUnitUltimate(cur, unitId);
-      setBattle(afterUlt);
-      if (afterUlt.status === 'victory') {
-        handleBattleVictory(afterUlt, Math.round(1450 / speed));
-      } else if (afterUlt.status === 'defeat') {
-        handleBattleDefeat(afterUlt);
-      } else {
+      handleBattleUpdate(afterUlt, cur);
+      if (afterUlt.status === 'ongoing') {
         setBattlePhase('player');
       }
     }, Math.round(1330 / speed));
@@ -1420,7 +1415,11 @@ export function App() {
     setSelectedIdolId(clickedId);
   };
 
-  const battleIdol = battle?.active.find((a) => a.id === selectedIdolId) ?? battle?.active[0] ?? null;
+  const battleIdol =
+    battle?.active.find((a) => a.id === selectedIdolId && !a.ko) ??
+    battle?.active.find((a) => !a.ko) ??
+    battle?.active[0] ??
+    null;
   const battleIdolCfg = battleIdol ? IDOL_MAP[battleIdol.id] : null;
   const activeUnitList = useMemo(
     () => (battle ? UNIT_SYNERGIES.filter((u) => battle.activeUnitIds.includes(u.id)) : []),
@@ -2460,6 +2459,11 @@ export function App() {
                             ▲ 攻击 +{battleIdol.atkBuffPct + battleIdol.tempAtkBuffPct}%
                           </span>
                         )}
+                        {battleIdol.weakTurns > 0 && (
+                          <span className="pixel-tag" style={{ borderColor: '#c084fc', color: '#c084fc' }}>
+                            <KeywordTrigger keyword="虚弱" className="kw-trigger">⬇ 虚弱 {battleIdol.weakTurns}回合</KeywordTrigger>
+                          </span>
+                        )}
                         {battleIdol.shield > 0 && (
                           <span className="pixel-tag" style={{ borderColor: '#6be0ff', color: '#6be0ff' }}>
                             <KeywordTrigger keyword="护盾" className="kw-trigger">🛡 护盾 {battleIdol.shield}</KeywordTrigger>
@@ -2589,7 +2593,7 @@ export function App() {
                   type="button"
                   className={`pixel-btn ${reorderMode ? 'pixel-btn-primary' : ''}`}
                   disabled={
-                    battle.active.length <= 1 ||
+                    battle.active.filter((a) => !a.ko).length <= 1 ||
                     battlePhase !== 'player' ||
                     (!reorderMode && battle.freeSwapsLeft <= 0 && battle.ap < 1)
                   }
@@ -2712,6 +2716,11 @@ export function App() {
                     ▲ 攻+{battleIdol.atkBuffPct + battleIdol.tempAtkBuffPct}%
                   </span>
                 )}
+                {battleIdol.weakTurns > 0 && (
+                  <span className="mobile-status-chip" style={{ borderColor: '#c084fc', color: '#c084fc' }}>
+                    <KeywordTrigger keyword="虚弱" className="kw-trigger">⬇ 虚弱{battleIdol.weakTurns}</KeywordTrigger>
+                  </span>
+                )}
                 {battleIdol.shield > 0 && (
                   <span className="mobile-status-chip" style={{ borderColor: '#6be0ff', color: '#6be0ff' }}>
                     <KeywordTrigger keyword="护盾" className="kw-trigger">🛡 护盾{battleIdol.shield}</KeywordTrigger>
@@ -2735,6 +2744,7 @@ export function App() {
                   battleIdol.id !== 'shizuka' &&
                   battleIdol.id !== 'tsumugi' &&
                   battleIdol.atkBuffPct + battleIdol.tempAtkBuffPct === 0 &&
+                  battleIdol.weakTurns === 0 &&
                   battleIdol.shield === 0 &&
                   battleIdol.evadeCharges === 0 &&
                   !battleIdol.nextCritGuaranteed &&
@@ -4415,6 +4425,7 @@ export function App() {
           idolId={inspectIdol.id}
           stars={inspectIdol.stars}
           entry={run?.roster[inspectIdol.id]}
+          relicIds={run?.relicIds}
           ownedIds={sharedOwnedIds}
           reserveIds={sharedReserveIds}
           onInspectUnit={(u) => setInspectUnit(u)}

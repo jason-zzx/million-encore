@@ -125,6 +125,7 @@ function makeBattleIdol(
     atkBuffPct: 0,
     tempAtkBuffPct: 0,
     tempAtkBuffTurns: 0,
+    weakTurns: 0,
     nextCritGuaranteed: false,
     evadeCharges: 0,
     evadeBonusStacks: 0,
@@ -707,8 +708,9 @@ function computeIdolAttackDamage(
       (options.extraCritDmgMult ?? 0)
     : 1.0;
   const vulnMult = enemy.vulnerableTurns > 0 ? (state.campCounts.fairy >= 2 ? 1.45 : 1.35) : 1.0;
+  const weakMult = idol.weakTurns > 0 ? 0.72 : 1.0;
 
-  const raw = Math.max(1, Math.round(idol.atk * effectivePower * atkMult * critMult * vulnMult));
+  const raw = Math.max(1, Math.round(idol.atk * effectivePower * atkMult * weakMult * critMult * vulnMult));
   if (options.ignoreArmor) {
     return { dmg: raw, isCrit, armorBroken: 0, hpLoss: Math.min(enemy.hp, raw) };
   }
@@ -718,6 +720,14 @@ function computeIdolAttackDamage(
   const armorAbsorb = Math.min(effectiveArmor, raw);
   const hpLoss = Math.min(enemy.hp, raw - armorAbsorb);
   return { dmg: raw, isCrit, armorBroken: armorAbsorb, hpLoss };
+}
+
+export function getBossPhaseDmgMult(enemy: BattleEnemyState): number {
+  if (enemy.tier !== 'boss' || enemy.phase < 2) return 1.0;
+  if (enemy.configId === 'boss_million_phantom') {
+    return enemy.phase >= 3 ? 1.15 * 1.12 : 1.15;
+  }
+  return 1.22;
 }
 
 function checkBossPhaseTransitions(state: BattleState, isEnemyTurn = false): BattleState {
@@ -750,7 +760,7 @@ function checkBossPhaseTransitions(state: BattleState, isEnemyTurn = false): Bat
         next = pushLog(
           next,
           'enemy',
-          `⚠ ${e.name} 步入第 2 阶段！获得 +220 护盾、攻击提高、注入 1 枚杂音格并立即发动全体反击！`,
+          `⚠ ${e.name} 步入第 2 阶段！获得 +220 护盾、攻击提高 15%、注入 1 枚杂音格并立即发动全体反击！`,
           '#c084fc',
         );
         const p2Power = Math.round(
@@ -791,7 +801,7 @@ function checkBossPhaseTransitions(state: BattleState, isEnemyTurn = false): Bat
         next = pushLog(
           next,
           'enemy',
-          `⚠ ${e.name} 狂暴进入第 3 阶段！清除减益、+280 护盾、必杀技升级为全体毁灭打击，并立即发动全体反噬！`,
+          `⚠ ${e.name} 狂暴进入第 3 阶段！清除减益、+280 护盾、攻击再提高 12%、必杀技升级为全体毁灭打击，并立即发动全体反噬！`,
           '#ff4d94',
         );
         const p3Power = Math.round(
@@ -1045,12 +1055,13 @@ function triggerSkyFanBlast(state: BattleState, ratio = 0.5): BattleState {
   if (totalShield <= 0) return state;
   const dmg = Math.max(1, Math.round(totalShield * ratio));
   let next = state;
+  const aliveBefore = new Set(next.enemies.filter((e) => e.hp > 0).map((e) => e.uid));
   const enemies = next.enemies.map((e) =>
     e.hp <= 0 ? e : { ...e, hp: Math.max(0, e.hp - dmg) },
   );
   next = { ...next, enemies };
   for (const e of next.enemies) {
-    if (e.hp > 0 || enemies.find((ne) => ne.uid === e.uid && ne.hp === 0)) {
+    if (aliveBefore.has(e.uid)) {
       next = pushEvent(next, {
         kind: 'damage',
         vfx: 'aoe',
@@ -1296,6 +1307,7 @@ export function resolveResonanceIfFull(state: BattleState): BattleState {
       resonanceType: 'da3',
       delayGroup: 2,
       text: allEvade ? `Da×3 疾风连舞 +${daApGain} AP & 全队灵巧!` : `Da×3 疾风连舞 +${daApGain} AP & 前卫灵巧!`,
+      subtitle: `回复 +${daApGain} AP & 赋予${allEvade ? '全体出战偶像' : '前卫'}灵巧闪避！`,
       color: '#4cb5ff',
     });
     next = pushLog(
@@ -1573,9 +1585,20 @@ export function useIdolSkill(
         }
       }
     } else {
-      next = applyDamageToEnemy(next, targetIdx, curActor, 1.9, { vfx: 'aoe', skillName: skill.name, skillApCost: skillSlot });
+      for (let hit = 0; hit < 3; hit += 1) {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), actorNow, 1.9 / 3, {
+          vfx: 'slash',
+          delayGroup: hit,
+          skillName: skill.name,
+          isMultiHit: true,
+          skillApCost: skillSlot,
+        });
+      }
       if (next.status === 'defeat') return next;
-      next = healParty(next, 0.15, true, 'mirai', 1);
+      next = triggerBurningGirlStack(next);
+      next = healParty(next, 0.15, true, 'mirai', 2);
       next = applyTempAtkBuff(next, 'all', 15, 2);
       if (isStar3) {
         next = addEncore(next, 15);
@@ -1587,7 +1610,7 @@ export function useIdolSkill(
             vfx: 'buff',
             actorId: 'mirai',
             targetIdolId: ally.id,
-            delayGroup: 1,
+            delayGroup: 2,
             text: '全队攻+15%(2T)',
             color: '#ffd84d',
           });
@@ -1695,12 +1718,19 @@ export function useIdolSkill(
         next = pushLog(next, 'player', '艾米莉 获得 1 次「灵巧」闪避姿态', '#6be0ff');
       }
     } else {
-      next = applyDamageToEnemy(next, targetIdx, curActor, 1.75, {
-        vfx: 'beam',
-        skillName: skill.name,
-        skillApCost: skillSlot,
-      });
+      for (let hit = 0; hit < 2; hit += 1) {
+        const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+        if (next.status !== 'ongoing' || !actorNow) break;
+        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, preferredEnemyUid), actorNow, 0.875, {
+          vfx: 'beam',
+          delayGroup: hit,
+          skillName: skill.name,
+          isMultiHit: true,
+          skillApCost: skillSlot,
+        });
+      }
       if (next.status === 'defeat') return next;
+      next = triggerBurningGirlStack(next);
       finishMainHits();
       next = { ...next, partyNextCrit: true };
       next = pushEvent(next, {
@@ -2794,6 +2824,7 @@ export function swapActivePositions(
   if (idxA === idxB) return state;
   if (idxA < 0 || idxA >= state.active.length) return state;
   if (idxB < 0 || idxB >= state.active.length) return state;
+  if (state.active[idxA].ko || state.active[idxB].ko) return state;
 
   const isFree = state.freeSwapsLeft > 0;
   if (!isFree && state.ap < 1) return state;
@@ -2945,6 +2976,7 @@ export function useTacticalCard(
     }
   } else if (cardId === 'shield_breaker_chord') {
     const leader = next.active.find((a) => !a.ko) ?? next.active[0];
+    const aliveBefore = new Set(next.enemies.filter((e) => e.hp > 0).map((e) => e.uid));
     let brokenCount = 0;
     const enemies = next.enemies.map((e) => {
       if (e.hp <= 0) return e;
@@ -2965,7 +2997,7 @@ export function useTacticalCard(
       next = addEncore(next, 15 * brokenCount);
     }
     for (const e of next.enemies) {
-      if (e.hp > 0 || enemies.find((ne) => ne.uid === e.uid)) {
+      if (aliveBefore.has(e.uid)) {
         next = pushEvent(next, {
           kind: 'damage',
           vfx: 'aoe',
@@ -3025,6 +3057,25 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
       });
     }
   };
+  const dealMulti = (hits: number, mult: number) => {
+    const tIdx = getTargetEnemyIndex(next);
+    const targetUid = next.enemies[tIdx]?.uid;
+    for (let hit = 0; hit < hits; hit += 1) {
+      if (next.status !== 'ongoing') break;
+      const curLeader = next.active.find((a) => !a.ko) ?? leader;
+      next = applyDamageToEnemy(next, getTargetEnemyIndex(next, targetUid), curLeader, mult * relicMult, {
+        forceCrit: true,
+        isUnitUltimate: true,
+        isMultiHit: true,
+        delayGroup: hit % 2,
+        vfx: 'slash',
+        skillName: unitName,
+      });
+    }
+    if (next.status !== 'defeat') {
+      next = triggerBurningGirlStack(next);
+    }
+  };
 
   if (unitId === 'strawberry_pop_moon') {
     dealAoe(2.35);
@@ -3066,18 +3117,7 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
     next = healParty(next, 0.18 * relicMult, true, leader.id, 1);
     next = gainCombatFunds(next, 45, 'Decided 组合必杀');
   } else if (unitId === 'aile') {
-    const tIdx = getTargetEnemyIndex(next);
-    for (let hit = 0; hit < 3; hit += 1) {
-      if (next.status === 'ongoing') {
-        next = applyDamageToEnemy(
-          next,
-          getTargetEnemyIndex(next, next.enemies[tIdx]?.uid),
-          leader,
-          1.15 * relicMult,
-          { forceCrit: true, isUnitUltimate: true, vfx: 'slash', skillName: unitName },
-        );
-      }
-    }
+    dealMulti(3, 1.15);
     if (next.status === 'ongoing') {
       next = applyEnemyDebuff(next, 'all', { vuln: 2 });
     }
@@ -3140,17 +3180,7 @@ export function useUnitUltimate(state: BattleState, unitId: UnitId): BattleState
       next = applyEnemyDebuff(next, [tIdx], { vuln: 2 });
     }
   } else if (unitId === 'cut_cut_cut') {
-    const tIdx = getTargetEnemyIndex(next);
-    for (let hit = 0; hit < 3; hit += 1) {
-      if (next.status === 'ongoing') {
-        next = applyDamageToEnemy(next, getTargetEnemyIndex(next, next.enemies[tIdx]?.uid), leader, 1.05 * relicMult, {
-          forceCrit: true,
-          isUnitUltimate: true,
-          vfx: 'slash',
-          skillName: unitName,
-        });
-      }
-    }
+    dealMulti(3, 1.05);
     if (next.status === 'defeat') return next;
     next = { ...next, partyNextCrit: false };
     next = gainCombatFunds(next, 25, 'Cut. Cut. Cut. 必杀');
@@ -3241,15 +3271,35 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
   };
   const tIdx = getTargetEnemyIndex(next);
   const burstName = IDOL_MAP[idolId].mmBurstSkill.name;
-  const dealAoe = (mult: number, ignoreArmor = false, forceCrit = true) => {
+  const dealAoe = (mult: number, ignoreArmor = false, forceCrit = true, isMultiHit = false, delayGroup = 0) => {
     for (let i = 0; i < next.enemies.length; i += 1) {
       if (next.status !== 'ongoing') break;
-      next = applyDamageToEnemy(next, i, actor, mult * relicMult, {
+      const actorNow = next.active.find((a) => a.id === idolId && !a.ko) ?? actor;
+      next = applyDamageToEnemy(next, i, actorNow, mult * relicMult, {
         ignoreArmor,
         forceCrit,
+        isMultiHit,
+        delayGroup,
         vfx: 'aoe',
         skillName: burstName,
       });
+    }
+  };
+  const dealMulti = (hits: number, mult: number, ignoreArmor = false, vfx: VfxKind = 'slash') => {
+    for (let s = 0; s < hits; s += 1) {
+      const actorNow = next.active.find((a) => a.id === idolId && !a.ko);
+      if (next.status !== 'ongoing' || !actorNow) break;
+      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), actorNow, mult * relicMult, {
+        ignoreArmor,
+        forceCrit: true,
+        isMultiHit: true,
+        delayGroup: s % 2,
+        vfx,
+        skillName: burstName,
+      });
+    }
+    if (next.status !== 'defeat') {
+      next = triggerBurningGirlStack(next);
     }
   };
 
@@ -3261,28 +3311,28 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     }
   } else if (idolId === 'mirai') {
     const princessAllies = next.active.filter((a) => !a.ko && IDOL_MAP[a.id].camp === 'princess');
+    let hadFollowUp = false;
     for (const ally of princessAllies) {
       if (next.status !== 'ongoing') break;
-      if (!next.active.some((a) => a.id === ally.id && !a.ko)) continue;
-      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), ally, 1.15 * relicMult, {
+      const liveAlly = next.active.find((a) => a.id === ally.id && !a.ko);
+      if (!liveAlly) continue;
+      const isFollow = ally.id !== 'mirai';
+      if (isFollow) hadFollowUp = true;
+      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), liveAlly, 1.15 * relicMult, {
         forceCrit: true,
         vfx: 'slash',
         skillName: burstName,
-        isFollowUp: ally.id !== 'mirai',
+        isFollowUp: isFollow,
       });
+    }
+    if (next.status === 'defeat') return next;
+    if (hadFollowUp) {
+      next = triggerBurningGirlStack(next);
     }
   } else if (idolId === 'yuriko') {
     dealAoe(2.2);
   } else if (idolId === 'emily') {
-    for (let s = 0; s < 4; s += 1) {
-      if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), actor, 0.68 * relicMult, {
-        ignoreArmor: true,
-        forceCrit: true,
-        vfx: 'beam',
-        skillName: burstName,
-      });
-    }
+    dealMulti(4, 0.68, true, 'beam');
     if (next.status === 'defeat') return next;
     next = { ...next, ap: next.ap + 1 };
   } else if (idolId === 'shizuka') {
@@ -3317,28 +3367,13 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     if (next.status === 'defeat') return next;
     next = addEncore(next, 20);
   } else if (idolId === 'tsubasa') {
-    for (let s = 0; s < 3; s += 1) {
-      if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), actor, 1.05 * relicMult, {
-        forceCrit: true,
-        vfx: 'slash',
-        skillName: burstName,
-      });
-    }
+    dealMulti(3, 1.05);
   } else if (idolId === 'anna') {
     next = {
       ...next,
       active: next.active.map((a, i) => (i === idx ? { ...a, vividOn: true } : a)),
     };
-    for (let s = 0; s < 2; s += 1) {
-      if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), actor, 1.35 * relicMult, {
-        ignoreArmor: true,
-        forceCrit: true,
-        vfx: 'slash',
-        skillName: burstName,
-      });
-    }
+    dealMulti(2, 1.35, true);
   } else if (idolId === 'konomi') {
     const effectivePool =
       next.fundsSnapshot +
@@ -3355,15 +3390,7 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
     next = { ...next, resonanceTrack: next.resonanceTrack.filter((n) => n !== 'jam') };
     dealAoe(1.85);
   } else if (idolId === 'umi') {
-    for (let s = 0; s < 3; s += 1) {
-      if (next.status !== 'ongoing' || !next.active.some((a) => a.id === idolId && !a.ko)) break;
-      next = applyDamageToEnemy(next, getTargetEnemyIndex(next), actor, 0.95 * relicMult, {
-        ignoreArmor: true,
-        forceCrit: true,
-        vfx: 'slash',
-        skillName: burstName,
-      });
-    }
+    dealMulti(3, 0.95, true);
     if (next.status === 'defeat') return next;
     next = healSingleIdol(next, 'umi', 0.2 * relicMult, 'umi', 0, 1);
     next = {
@@ -3415,10 +3442,12 @@ export function usePersonalBurst(state: BattleState, idolId: IdolId): BattleStat
       active: next.active.map((a) => (a.ko ? a : addEvadeToIdol(a))),
     };
   } else if (idolId === 'tamaki') {
-    dealAoe(0.95);
+    dealAoe(0.95, false, true, true, 0);
     if (next.status === 'ongoing' && next.active.some((a) => a.id === idolId && !a.ko)) {
-      dealAoe(0.95);
+      dealAoe(0.95, false, true, true, 1);
     }
+    if (next.status === 'defeat') return next;
+    next = triggerBurningGirlStack(next);
     if (next.status === 'ongoing') {
       next = applyEnemyDebuff(next, 'all', { vuln: 2 });
     }
@@ -3548,7 +3577,13 @@ function hitSingleActiveIdol(
 
   let active = state.active.map((a, idx) =>
     idx === targetIdx
-      ? { ...a, shield: target.shield - shieldAbsorb, hp: nextHp, ko: nextHp <= 0 }
+      ? {
+          ...a,
+          shield: target.shield - shieldAbsorb,
+          hp: nextHp,
+          ko: nextHp <= 0,
+          weakTurns: nextHp <= 0 ? 0 : a.weakTurns,
+        }
       : a,
   );
   let bench = [...state.bench];
@@ -3665,7 +3700,7 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
   const dmgScale =
     (enemy.weakTurns > 0 ? 0.72 : 1.0) *
     (state.relicIds.includes('twins_prank_spring') ? 1.18 : 1.0) *
-    (enemy.tier === 'boss' && enemy.phase >= 2 ? 1.2 : 1.0);
+    getBossPhaseDmgMult(enemy);
   const intent = enemy.currentIntent;
   const hits = intent.hits ?? 1;
   const pierce = intent.shieldPierceRatio ?? 0;
@@ -3700,8 +3735,37 @@ export function executeEnemyStep(state: BattleState, enemyIdx: number): BattleSt
       color: '#ff4d7d',
     });
     next = hitActiveParty(next, power, hits, enemy.uid, intent.label, pierce);
-  } else if (intent.type === 'attack' || intent.type === 'charged_ult' || intent.type === 'debuff') {
+  } else if (intent.type === 'attack' || intent.type === 'charged_ult') {
     next = hitFrontline(next, Math.round((intent.power ?? enemy.atk) * dmgScale), hits, enemy.uid, intent.label, pierce);
+  } else if (intent.type === 'debuff') {
+    const frontIdol = next.active.find((a) => !a.ko);
+    const preEvade = frontIdol?.evadeCharges ?? 0;
+    next = hitFrontline(next, Math.round((intent.power ?? enemy.atk) * dmgScale), hits, enemy.uid, intent.label, pierce);
+    if (next.status === 'ongoing' && isSourceEnemyAlive(next, enemy.uid) && frontIdol) {
+      const afterFront = next.active.find((a) => a.id === frontIdol.id && !a.ko);
+      if (afterFront && afterFront.evadeCharges >= preEvade) {
+        next = {
+          ...next,
+          active: next.active.map((a) =>
+            a.id === afterFront.id ? { ...a, weakTurns: a.weakTurns + 2 } : a,
+          ),
+        };
+        next = pushEvent(next, {
+          kind: 'status',
+          sourceEnemyUid: enemy.uid,
+          targetIdolId: afterFront.id,
+          delayGroup: 1,
+          text: '虚弱 -28%攻',
+          color: '#c084fc',
+        });
+        next = pushLog(
+          next,
+          'enemy',
+          `${enemy.name}「${intent.label}」威吓生效 → ${IDOL_MAP[afterFront.id].name} 陷入虚弱（下回合攻击 -28%）！`,
+          '#c084fc',
+        );
+      }
+    }
   } else if (intent.type === 'backline_attack') {
     const liveIndices = next.active.map((a, i) => (a.ko ? -1 : i)).filter((i) => i !== -1);
     if (liveIndices.length > 0) {
@@ -3846,6 +3910,7 @@ export function beginNextPlayerTurn(state: BattleState): BattleState {
       shield: Math.floor(b.shield * shieldKeepRatio),
       tempAtkBuffTurns: nextTempTurns,
       tempAtkBuffPct: nextTempTurns > 0 ? b.tempAtkBuffPct : 0,
+      weakTurns: Math.max(0, b.weakTurns - 1),
       swappedSkillBoostReady: false,
       elenaSwapBoostReady: false,
     };
@@ -3868,6 +3933,7 @@ export function beginNextPlayerTurn(state: BattleState): BattleState {
       atkBuffPct: Math.min(120, a.atkBuffPct + udonBonus),
       tempAtkBuffTurns: nextTempTurns,
       tempAtkBuffPct: nextTempTurns > 0 ? a.tempAtkBuffPct : 0,
+      weakTurns: Math.max(0, a.weakTurns - 1),
       shield: decayedShield + hairpinShield + kotohaShield,
       swappedSkillBoostReady: false,
       elenaSwapBoostReady: false,

@@ -65,6 +65,7 @@ export function IdolDetailModal({
   idolId,
   stars = 1,
   entry,
+  relicIds,
   ownedIds,
   reserveIds,
   onInspectUnit,
@@ -73,6 +74,7 @@ export function IdolDetailModal({
   idolId: IdolId;
   stars?: 1 | 2 | 3;
   entry?: RosterEntry;
+  relicIds?: string[];
   ownedIds?: Set<IdolId>;
   reserveIds?: Set<IdolId>;
   onInspectUnit?: (unit: UnitSynergyConfig) => void;
@@ -84,8 +86,12 @@ export function IdolDetailModal({
     setAnnaFormOn(false);
   }, [idolId]);
   const st = idol.starStats[stars];
-  const maxHp = entry ? entry.maxHp : st.hp;
-  const hp = entry ? entry.hp : st.hp;
+  const maxHp = entry
+    ? stars !== entry.stars
+      ? computeEffectiveMaxHp({ ...entry, stars }, relicIds ?? [])
+      : entry.maxHp
+    : st.hp;
+  const hp = entry ? Math.min(maxHp, entry.hp + Math.max(0, maxHp - entry.maxHp)) : st.hp;
   const atk = st.atk + (entry?.bonusAtk ?? 0);
   const relatedUnits = UNIT_SYNERGIES.filter((u) => u.members.includes(idolId));
   const stagePreviewSprite =
@@ -541,7 +547,9 @@ export function EnemyDetailModal({
                         ? '【蓄力套盾 · 下回合释放必杀】'
                         : it.type === 'charged_ult'
                           ? '【蓄力必杀】'
-                          : ''}
+                          : it.type === 'debuff'
+                            ? '【攻击·施加虚弱】'
+                            : ''}
                 {it.power
                   ? `（威力 ${it.power}${(it.hits ?? 1) > 1 ? ` ×${it.hits}` : ''}${it.shieldPierceRatio ? ` · 穿盾 ${Math.round(it.shieldPierceRatio * 100)}%` : ''}）`
                   : ''}
@@ -948,6 +956,11 @@ export function BattleInfoModal({
                 {idol.atkBuffPct + idol.tempAtkBuffPct > 0 && (
                   <span className="pixel-tag tag-gold">
                     攻击 +{idol.atkBuffPct + idol.tempAtkBuffPct}%
+                  </span>
+                )}
+                {idol.weakTurns > 0 && (
+                  <span className="pixel-tag" style={{ borderColor: '#c084fc', color: '#c084fc' }}>
+                    <KeywordTrigger keyword="虚弱" className="kw-trigger">虚弱 {idol.weakTurns}回合</KeywordTrigger>
                   </span>
                 )}
                 {idol.shield > 0 && (

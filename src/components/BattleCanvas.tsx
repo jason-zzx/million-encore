@@ -3,6 +3,7 @@ import { getEnemyAsset, getIdolAssets, getIdolStageSprite } from '../data/assetM
 import type { SpriteId } from '../data/atlasManifest.generated';
 import { IDOL_MAP } from '../data/idols';
 import { audioEngine } from '../engine/audioEngine';
+import { getBossPhaseDmgMult } from '../engine/battleEngine';
 import type { BattleEvent, BattleState, EnemyId, IdolId, SpeedMode, VfxKind } from '../types/game';
 import { drawSprite, preloadSprites } from '../utils/atlasRuntime';
 import { getCanvasHpTextColor, getHpBarColor } from '../utils/hpColor';
@@ -337,7 +338,7 @@ export function BattleCanvas({
         resonanceSplashRef.current = {
           type: ev.resonanceType,
           title: ev.text,
-          subtitle: subMap[ev.resonanceType],
+          subtitle: ev.subtitle ?? subMap[ev.resonanceType],
           color: ev.color,
           life: 108,
           maxLife: 108,
@@ -836,8 +837,8 @@ export function BattleCanvas({
         const bob = idol.ko ? 0 : Math.abs(Math.sin(t * 3 + visIdx * 0.9)) * 3;
         const drawX = Math.round(cx - idolSize / 2 + lungeX + enterShiftX);
         const drawY = Math.round(baseY - idolSize - bob);
-        const isSelected = st.selectedIdolId === idol.id;
-        const isReorderSource = st.reorderSourceId === idol.id;
+        const isSelected = !idol.ko && st.selectedIdolId === idol.id;
+        const isReorderSource = !idol.ko && st.reorderSourceId === idol.id;
 
         if (!hidingForKo) {
           ctx.fillStyle = 'rgba(4, 3, 12, 0.55)';
@@ -952,6 +953,7 @@ export function BattleCanvas({
         }
         const totalAtkBuff = idol.atkBuffPct + idol.tempAtkBuffPct;
         if (totalAtkBuff > 0) badges.push({ text: `▲+${totalAtkBuff}%`, color: '#ffe15a' });
+        if (idol.weakTurns > 0) badges.push({ text: `⬇虚弱${idol.weakTurns}`, color: '#c084fc' });
         if (idol.shield > 0) badges.push({ text: `🛡${idol.shield}`, color: '#6be0ff' });
         drawMiniBadges(cx, by + 28, badges);
 
@@ -1099,7 +1101,7 @@ export function BattleCanvas({
         const isDanger = intent.type === 'charge' || intent.type === 'charged_ult';
         const weakMult = enemy.weakTurns > 0 ? 0.72 : 1.0;
         const prankMult = st.battle.relicIds.includes('twins_prank_spring') ? 1.18 : 1.0;
-        const phaseMult = enemy.tier === 'boss' && enemy.phase >= 2 ? 1.2 : 1.0;
+        const phaseMult = getBossPhaseDmgMult(enemy);
         const dmgMult = weakMult * prankMult * phaseMult;
         const basePwr = intent.power ?? enemy.atk;
         const pwr = Math.round(basePwr * dmgMult);
@@ -1445,11 +1447,14 @@ export function BattleCanvas({
   const handleClick = (e: MouseEvent<HTMLCanvasElement>) => {
     const hit = hitTestStage(e.clientX, e.clientY);
     if (!hit) return;
-    audioEngine.playUiClick('select');
     if (hit.kind === 'enemy') {
+      audioEngine.playUiClick('select');
       onSelectEnemy(hit.uid);
       return;
     }
+    const clicked = stateRef.current.battle.active.find((a) => a.id === hit.idolId);
+    if (!clicked || clicked.ko) return;
+    audioEngine.playUiClick('select');
     onSelectIdol(hit.idolId);
   };
 

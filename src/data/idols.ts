@@ -764,8 +764,8 @@ export const IDOLS: IdolConfig[] = [
       name: 'VIVID 开关',
       apCost: 1,
       targetType: 'single_enemy',
-      powerMult: 1.15,
-      summary: 'OFF：单体斩击 +8 护盾并切 ON（每战首切返 1 AP）；ON：130% 倍率斩击。',
+      powerMult: 0.9,
+      summary: 'OFF：90% 倍率单体斩击 +8 护盾并切 ON（每战首切返 1 AP）；ON：130% 倍率斩击。',
     },
     skill2: {
       id: 'happy_darling',

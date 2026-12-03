@@ -9,6 +9,7 @@ import {
   createBattleState,
   endPlayerTurn,
   executeEnemyStep,
+  getBossPhaseDmgMult,
   getScaledEnemyPreview,
   resolveResonanceIfFull,
   swapActivePositions,
@@ -1257,5 +1258,147 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     expect(bEvade.partyNextCrit).toBe(true);
     expect(bEvade.active[0].nextCritGuaranteed).toBe(false);
     expect(bEvade.events.some((e) => e.kind === 'damage' && e.actorId === 'emily' && e.text.startsWith('暴击 '))).toBe(true);
+  });
+
+  it('fixes mini_chupa debuff, boss phase multipliers, KO swap guard, dead-enemy AoE VFX, multi-hit skills/bursts, Anna S1 powerMult, and Da*3 subtitle', () => {
+    // 1. mini_chupa debuff intent applies Weak (reduces outgoing damage by 28%) unless evaded, and decays on turn advance
+    const chupaRun = makeTestRun(['mirai', 'emily', 'shizuka']);
+    let bDebuff = createBattleState(chupaRun, ['mini_chupa']);
+    bDebuff = {
+      ...bDebuff,
+      enemies: bDebuff.enemies.map((e) => ({
+        ...e,
+        intentIndex: 1,
+        currentIntent: ENEMY_MAP.mini_chupa.intents[1],
+      })),
+    };
+    bDebuff = executeEnemyStep(bDebuff, 0);
+    expect(bDebuff.active[0].weakTurns).toBe(2);
+    bDebuff = beginNextPlayerTurn(bDebuff);
+    expect(bDebuff.active[0].weakTurns).toBe(1);
+    const dummy = createBattleState(chupaRun, ['boss_chupacabra']);
+    const cleanHit = useIdolSkill({ ...dummy, partyNextCrit: true }, 'mirai', 1);
+    const weakHit = useIdolSkill({ ...bDebuff, enemies: dummy.enemies, partyNextCrit: true }, 'mirai', 1);
+    expect(dummy.enemies[0].armor - weakHit.enemies[0].armor).toBeLessThan(
+      dummy.enemies[0].armor - cleanHit.enemies[0].armor,
+    );
+    bDebuff = beginNextPlayerTurn(bDebuff);
+    expect(bDebuff.active[0].weakTurns).toBe(0);
+
+    // Evading mini_chupa debuff avoids weakTurns
+    let bEvDebuff = createBattleState(chupaRun, ['mini_chupa']);
+    bEvDebuff = {
+      ...bEvDebuff,
+      active: bEvDebuff.active.map((a, i) => (i === 0 ? { ...a, evadeCharges: 1 } : a)),
+      enemies: bEvDebuff.enemies.map((e) => ({ ...e, intentIndex: 1, currentIntent: ENEMY_MAP.mini_chupa.intents[1] })),
+    };
+    bEvDebuff = executeEnemyStep(bEvDebuff, 0);
+    expect(bEvDebuff.active[0].weakTurns).toBe(0);
+
+    // 2. Boss phase damage multipliers match 1.22 (Act 1-3) and 1.15 / 1.15*1.12 (boss_million_phantom P2/P3)
+    const bAct1Boss = createBattleState(makeTestRun(['mirai', 'shizuka', 'tsubasa']), ['boss_chupacabra']);
+    expect(getBossPhaseDmgMult(bAct1Boss.enemies[0])).toBe(1.0);
+    expect(getBossPhaseDmgMult({ ...bAct1Boss.enemies[0], phase: 2 })).toBe(1.22);
+    const bPhBoss = createBattleState(makeTestRun(['mirai', 'shizuka', 'tsubasa'], [], 'million_mix'), ['boss_million_phantom']);
+    expect(getBossPhaseDmgMult({ ...bPhBoss.enemies[0], phase: 2 })).toBe(1.15);
+    expect(getBossPhaseDmgMult({ ...bPhBoss.enemies[0], phase: 3 })).toBeCloseTo(1.15 * 1.12, 6);
+    const p2Step = executeEnemyStep(
+      { ...bPhBoss, enemies: bPhBoss.enemies.map((e) => ({ ...e, phase: 2 })) },
+      0,
+    );
+    const p3Step = executeEnemyStep(
+      { ...bPhBoss, enemies: bPhBoss.enemies.map((e) => ({ ...e, phase: 3 })) },
+      0,
+    );
+    expect(p3Step.active[0].hp).toBeLessThan(p2Step.active[0].hp);
+
+    // 3. swapActivePositions rejects KO'd idols without spending freeSwapsLeft or AP
+    let bKoSwap = createBattleState(makeTestRun(['mirai', 'shizuka', 'tsubasa']), ['akane_doll']);
+    bKoSwap = {
+      ...bKoSwap,
+      active: bKoSwap.active.map((a, i) => (i === 1 ? { ...a, hp: 0, ko: true } : a)),
+    };
+    const swappedKo = swapActivePositions(bKoSwap, 0, 1);
+    expect(swappedKo.freeSwapsLeft).toBe(1);
+    expect(swappedKo.ap).toBe(bKoSwap.ap);
+    expect(swappedKo.active.map((a) => a.id)).toEqual(['mirai', 'shizuka', 'tsubasa']);
+
+    // 4. Dead enemies do not emit Sky Fan or Shield Breaker Chord damage/VFX events
+    const aoeRun = makeTestRun(['tomoka', 'iku', 'miya']);
+    aoeRun.relicIds = ['tomoka_sky_fan'];
+    aoeRun.pocketCards = ['shield_breaker_chord'];
+    let bDeadAoe = createBattleState(aoeRun, ['akane_doll', 'mini_chupa']);
+    bDeadAoe = {
+      ...bDeadAoe,
+      active: bDeadAoe.active.map((a) => ({ ...a, shield: 30 })),
+      enemies: bDeadAoe.enemies.map((e, idx) => (idx === 0 ? { ...e, hp: 0 } : e)),
+    };
+    const deadUid = bDeadAoe.enemies[0].uid;
+    const liveUid = bDeadAoe.enemies[1].uid;
+    const afterCard = useTacticalCard(bDeadAoe, 0);
+    const cardDmgUids = afterCard.events.filter((ev) => ev.kind === 'damage').map((ev) => ev.targetEnemyUid);
+    expect(cardDmgUids).toEqual([liveUid]);
+    expect(cardDmgUids).not.toContain(deadUid);
+
+    const bFanVi3 = resolveResonanceIfFull({
+      ...bDeadAoe,
+      resonanceTrack: ['visual', 'visual', 'visual'],
+    });
+    const fanDmgUids = bFanVi3.events.filter((ev) => ev.kind === 'damage').map((ev) => ev.targetEnemyUid);
+    expect(fanDmgUids).toEqual([liveUid]);
+    expect(fanDmgUids).not.toContain(deadUid);
+
+    // 5. Anna S1 powerMult matches OFF-state 0.9
+    expect(IDOL_MAP.anna.skill1.powerMult).toBe(0.9);
+
+    // 6. Mirai S2 (3 hits), Emily S2 (2 hits), multi-hit ultimates & personal bursts trigger Burning Girl stacks
+    const bgWithMiraiEmily = makeTestRun(
+      ['mirai', 'emily', 'kotoha'],
+      ['megumi', 'tamaki', 'umi', 'miya'],
+      'million_mix',
+    );
+    let bBgMiraiEmily = createBattleState(bgWithMiraiEmily, ['boss_million_phantom']);
+    bBgMiraiEmily = {
+      ...bBgMiraiEmily,
+      ap: 10,
+      enemies: bBgMiraiEmily.enemies.map((e) => ({ ...e, hp: 99999, maxHp: 99999 })),
+    };
+    bBgMiraiEmily = useIdolSkill(bBgMiraiEmily, 'mirai', 2);
+    expect(bBgMiraiEmily.events.filter((e) => e.kind === 'damage' && e.actorId === 'mirai')).toHaveLength(3);
+    expect(bBgMiraiEmily.burningGirlAtkStacks).toBe(1);
+    bBgMiraiEmily = useIdolSkill(bBgMiraiEmily, 'emily', 2);
+    expect(bBgMiraiEmily.events.filter((e) => e.kind === 'damage' && e.actorId === 'emily')).toHaveLength(2);
+    expect(bBgMiraiEmily.burningGirlAtkStacks).toBe(2);
+
+    const bgFullRun = makeTestRun(['kotoha', 'megumi', 'tamaki', 'umi', 'miya'], [], 'million_mix');
+    let bBgMulti = createBattleState(bgFullRun, ['boss_million_phantom']);
+    bBgMulti = {
+      ...bBgMulti,
+      encoreGauge: 100,
+      enemies: bBgMulti.enemies.map((e) => ({ ...e, hp: 99999, maxHp: 99999 })),
+    };
+    bBgMulti = usePersonalBurst(bBgMulti, 'umi'); // 3-hit burst -> +1 Burning Girl stack
+    expect(bBgMulti.burningGirlAtkStacks).toBe(1);
+    bBgMulti = usePersonalBurst({ ...bBgMulti, encoreGauge: 50 }, 'tamaki'); // 2-hit AoE burst -> +1 stack
+    expect(bBgMulti.burningGirlAtkStacks).toBe(2);
+
+    const bAileRun = createBattleState(
+      makeTestRun(['tsubasa', 'julia', 'mizuki'], ['kotoha', 'megumi', 'tamaki', 'umi', 'miya']),
+      ['boss_chupacabra'],
+    );
+    const afterAile = useUnitUltimate({ ...bAileRun, encoreGauge: 100 }, 'aile');
+    expect(afterAile.events.filter((e) => e.kind === 'damage')).toHaveLength(3);
+    expect(afterAile.burningGirlAtkStacks).toBe(1);
+
+    // 7. Da*3 subtitle reflects +2/+1 AP and ballet shoes full-party evade
+    const daRun = makeTestRun(['emily', 'elena', 'tamaki']);
+    daRun.relicIds = ['umi_ballet_shoes'];
+    let bDaRes = createBattleState(daRun, ['boss_chupacabra']);
+    bDaRes = resolveResonanceIfFull({ ...bDaRes, resonanceTrack: ['dance', 'dance', 'dance'] });
+    const daEv1 = bDaRes.events.find((e) => e.resonanceType === 'da3');
+    expect(daEv1?.subtitle).toBe('回复 +2 AP & 赋予全体出战偶像灵巧闪避！');
+    bDaRes = resolveResonanceIfFull({ ...bDaRes, resonanceTrack: ['dance', 'dance', 'dance'] });
+    const daEv2 = bDaRes.events.filter((e) => e.resonanceType === 'da3')[1];
+    expect(daEv2?.subtitle).toBe('回复 +1 AP & 赋予全体出战偶像灵巧闪避！');
   });
 });

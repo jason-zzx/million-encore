@@ -315,6 +315,7 @@ export interface BattleIdolState {
   atkBuffPct: number;
   tempAtkBuffPct: number;
   tempAtkBuffTurns: number;
+  weakTurns: number;
   nextCritGuaranteed: boolean;
   evadeCharges: number;
   evadeBonusStacks: number;
@@ -387,6 +388,7 @@ export interface BattleEvent {
   sourceEnemyUid?: string;
   targetIdolId?: IdolId;
   text: string;
+  subtitle?: string;
   color: string;
   unitId?: UnitId;
   resonanceType?: 'vo3' | 'da3' | 'vi3' | 'trinity' | 'jam';
