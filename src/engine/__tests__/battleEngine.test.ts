@@ -20,7 +20,7 @@ import {
   useTacticalCard,
   useUnitUltimate,
 } from '../battleEngine';
-import { generateActMap, getReachableNodeIds } from '../mapGenerator';
+import { generateActMap, getFutureReachableNodeIds, getReachableNodeIds } from '../mapGenerator';
 import { DEFAULT_META, settleRunToMeta } from '../storage';
 import type { IdolId, RunState } from '../../types/game';
 
@@ -1549,5 +1549,127 @@ describe('Adventurer Map & Turn-Based RPG Combat Engine', () => {
     const tamakiAtk = bMegBurst.active[2].atk;
     const expectedTamakiBoostedDmg = Math.round(tamakiAtk * 0.9 * 1.2 * 1.29 * 1.5);
     expect(tamakiDmg).toBe(expectedTamakiBoostedDmg);
+  });
+
+  it('enforces shop staggering, pre-boss campfire, sparse symmetric branching, sudden bonus counts, and future reachability', () => {
+    const shopCounts = { 1: 0, 2: 0 };
+    const shopColsSeen = new Set<number>();
+    const suddenDist = [0, 0, 0, 0];
+    let sparse32Seen = 0;
+    let bilateral32Seen = 0;
+    let sparse23Seen = 0;
+    let bilateral23Seen = 0;
+
+    for (let seed = 1; seed <= 400; seed += 1) {
+      for (const act of [1, 2, 3, 4] as const) {
+        const m = generateActMap(act, seed * 31);
+        const flat = m.layers.flat();
+
+        // Shop count (1 or 2), column freedom, staggering, and non-forced double-shop
+        const shops = flat.filter((n) => n.type === 'shop');
+        expect(shops.length === 1 || shops.length === 2).toBe(true);
+        shopCounts[shops.length as 1 | 2] += 1;
+        for (const sh of shops) shopColsSeen.add(sh.col);
+
+        if (shops.length === 2) {
+          expect(shops.map((s) => s.layer)).toEqual([2, 4]);
+          const [s2, s4] = shops;
+          const x2 = (s2.col + 0.5) / m.layers[2].length;
+          const x4 = (s4.col + 0.5) / m.layers[4].length;
+          expect(Math.abs(x2 - x4)).toBeGreaterThanOrEqual(0.2);
+
+          // Ensure from L2 shop, not every path forces L4 shop
+          const byId = new Map(flat.map((n) => [n.id, n]));
+          const reachableL4FromL2Shop = new Set<string>();
+          for (const midId of s2.nextIds) {
+            for (const l4Id of byId.get(midId)!.nextIds) {
+              reachableL4FromL2Shop.add(l4Id);
+            }
+          }
+          expect(Array.from(reachableL4FromL2Shop).some((id) => byId.get(id)!.type !== 'shop')).toBe(true);
+        }
+
+        // Layer 4 always has a campfire plus at least one non-campfire node
+        expect(m.layers[4].some((n) => n.type === 'campfire')).toBe(true);
+        expect(m.layers[4].some((n) => n.type !== 'campfire')).toBe(true);
+
+        // Elites: >= 1 per act, 1 in Acts 1-3, distinct encounters in Act 4
+        const elites = flat.filter((n) => n.type === 'elite');
+        expect(elites.length).toBeGreaterThanOrEqual(1);
+        if (act !== 4) {
+          expect(elites).toHaveLength(1);
+        } else if (elites.length === 2) {
+          expect(elites[0].encounterIds!.join(',')).not.toBe(elites[1].encounterIds!.join(','));
+        }
+
+        // No duplicate node types within any single layer
+        for (const layer of m.layers) {
+          expect(new Set(layer.map((n) => n.type)).size).toBe(layer.length);
+        }
+
+        // Track sparse vs bilateral transitions and verify at least one cross-lane fork/merge
+        let hasCrossLaneEdge = false;
+        for (let l = 1; l < 4; l += 1) {
+          const cur = m.layers[l];
+          const nxt = m.layers[l + 1];
+          const edgeCount = cur.reduce((sum, node) => sum + node.nextIds.length, 0);
+          if (cur.length !== nxt.length || edgeCount > cur.length) {
+            hasCrossLaneEdge = true;
+          }
+          if (cur.length === 3 && nxt.length === 2) {
+            if (edgeCount === 3) sparse32Seen += 1;
+            else if (edgeCount === 4 && cur[1].nextIds.length === 2) bilateral32Seen += 1;
+          } else if (cur.length === 2 && nxt.length === 3) {
+            if (edgeCount === 3) sparse23Seen += 1;
+            else if (edgeCount === 4 && cur[0].nextIds.length === 2 && cur[1].nextIds.length === 2) {
+              bilateral23Seen += 1;
+            }
+          }
+        }
+        expect(hasCrossLaneEdge).toBe(true);
+
+        // Sudden bonuses: 0..3 per map, max 1 per layer (L1..L4 only), never on shop
+        const suddens = flat.filter((n) => n.hasSuddenBonus);
+        expect(suddens.length).toBeGreaterThanOrEqual(0);
+        expect(suddens.length).toBeLessThanOrEqual(3);
+        suddenDist[suddens.length] += 1;
+        const suddenLayers = new Set<number>();
+        for (const sn of suddens) {
+          expect(sn.layer).toBeGreaterThanOrEqual(1);
+          expect(sn.layer).toBeLessThanOrEqual(4);
+          expect(sn.type).not.toBe('shop');
+          expect(suddenLayers.has(sn.layer)).toBe(false);
+          suddenLayers.add(sn.layer);
+        }
+      }
+    }
+
+    expect(shopCounts[1]).toBeGreaterThan(0);
+    expect(shopCounts[2]).toBeGreaterThan(0);
+    expect(shopColsSeen.has(0)).toBe(true);
+    expect(shopColsSeen.has(1)).toBe(true);
+    expect(shopColsSeen.has(2)).toBe(true);
+    expect(sparse32Seen).toBeGreaterThan(0);
+    expect(bilateral32Seen).toBeGreaterThan(0);
+    expect(sparse23Seen).toBeGreaterThan(0);
+    expect(bilateral23Seen).toBeGreaterThan(0);
+    expect(suddenDist[1]).toBeGreaterThan(suddenDist[2]);
+    expect(suddenDist[2]).toBeGreaterThan(suddenDist[0]);
+    expect(suddenDist[0]).toBeGreaterThan(suddenDist[3]);
+
+    // Future reachability excludes missed branches after advancing
+    const map = generateActMap(1, 2026);
+    const allIds = new Set(map.layers.flat().map((n) => n.id));
+    expect(getFutureReachableNodeIds(map)).toEqual(allIds);
+
+    const chosenL1 = map.layers[1][0];
+    chosenL1.cleared = true;
+    map.currentNodeId = chosenL1.id;
+    const futureAfterL1 = getFutureReachableNodeIds(map);
+    expect(futureAfterL1.has(map.layers[1][1].id)).toBe(false);
+    expect(futureAfterL1.has(map.layers[1][2].id)).toBe(false);
+    for (const nextId of chosenL1.nextIds) {
+      expect(futureAfterL1.has(nextId)).toBe(true);
+    }
   });
 });

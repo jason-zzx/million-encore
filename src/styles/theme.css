@@ -1521,6 +1521,12 @@ button.pixel-tag {
   stroke: rgba(255, 240, 200, 0.48);
 }
 
+.map-biome-tokusatsu .trail-dead,
+.map-biome-castle .trail-dead,
+.map-biome-rift .trail-dead {
+  stroke: rgba(255, 240, 200, 0.18);
+}
+
 .adventure-map-board {
   position: relative;
   min-height: 100%;
@@ -1552,6 +1558,12 @@ button.pixel-tag {
   stroke: rgba(105, 76, 59, 0.28);
   stroke-width: 2.5;
   stroke-dasharray: 5 5;
+}
+
+.trail-dead {
+  stroke: rgba(105, 76, 59, 0.14);
+  stroke-width: 2;
+  stroke-dasharray: 4 6;
 }
 
 .trail-visited {
@@ -1620,6 +1632,31 @@ button.pixel-tag {
   color: #5e4434;
 }
 
+.map-node-btn.missed {
+  opacity: 0.42 !important;
+  filter: saturate(0.45);
+}
+
+.map-node-btn.visited {
+  opacity: 1 !important;
+  background: #dfc7a0;
+  color: var(--ink-main);
+}
+
+.map-node-btn.current {
+  background: #f5dfb8;
+  border-color: #b54524;
+  box-shadow:
+    0 0 0 2px #b54524,
+    0 2px 10px rgba(181, 69, 36, 0.35);
+}
+
+.map-node-btn.sudden-gold {
+  box-shadow:
+    0 0 0 2px #eab308,
+    0 0 12px rgba(234, 179, 8, 0.45);
+}
+
 .map-node-btn.reachable {
   opacity: 1 !important;
   background: #fffdf9;
@@ -1629,16 +1666,12 @@ button.pixel-tag {
     0 4px 14px rgba(217, 119, 6, 0.34);
 }
 
-.map-node-btn.visited {
-  opacity: 1 !important;
-  background: #dfc7a0;
-  color: var(--ink-main);
-}
-
-.map-node-btn.sudden-gold {
+.map-node-btn.reachable.sudden-gold {
+  background: #fffbeb;
   box-shadow:
-    0 0 0 2px #eab308,
-    0 0 14px rgba(234, 179, 8, 0.5);
+    0 0 0 2px #d97706,
+    0 0 0 4px rgba(250, 204, 21, 0.6),
+    0 4px 16px rgba(234, 179, 8, 0.48);
 }
 
 .map-node-icon {
@@ -1660,22 +1693,33 @@ button.pixel-tag {
   font-weight: 800;
 }
 
+.map-current-pip,
 .map-bonus-pip {
   position: absolute;
   top: -7px;
-  right: -4px;
   z-index: 4;
   font-size: 9px;
   font-weight: 900;
   line-height: 1.2;
   padding: 1px 5px;
   border-radius: 4px;
-  background: #fde047;
-  color: #422006;
-  border: 1px solid #854d0e;
   box-shadow: 0 1px 2px rgba(0, 0, 0, 0.3);
   white-space: nowrap;
   pointer-events: none;
+}
+
+.map-current-pip {
+  left: -4px;
+  background: #b54524;
+  color: #fffbeb;
+  border: 1px solid #6b2410;
+}
+
+.map-bonus-pip {
+  right: -4px;
+  background: #fde047;
+  color: #422006;
+  border: 1px solid #854d0e;
 }
 
 .map-cleared-pip {

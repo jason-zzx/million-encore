@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { getReachableNodeIds } from '../engine/mapGenerator';
+import { getFutureReachableNodeIds, getReachableNodeIds } from '../engine/mapGenerator';
 import type { ActMap, MapNode, MapNodeType } from '../types/game';
 import { GameIcon, type GameIconName } from './GameIcons';
 
@@ -24,7 +24,7 @@ interface RouteLine {
   y1: number;
   x2: number;
   y2: number;
-  status: 'visited' | 'reachable' | 'dim';
+  status: 'visited' | 'reachable' | 'dim' | 'dead';
 }
 
 export function AdventureMap({ map, onSelectNode }: AdventureMapProps) {
@@ -34,6 +34,7 @@ export function AdventureMap({ map, onSelectNode }: AdventureMapProps) {
   const [svgSize, setSvgSize] = useState<{ w: number; h: number }>({ w: 800, h: 420 });
 
   const reachable = new Set(getReachableNodeIds(map));
+  const futureReachable = getFutureReachableNodeIds(map);
   const visited = new Set(map.visitedNodeIds);
 
   useEffect(() => {
@@ -70,11 +71,13 @@ export function AdventureMap({ map, onSelectNode }: AdventureMapProps) {
             const x2 = dstRect.left - boardRect.left + scrollLeft + dstRect.width / 2;
             const y2 = dstRect.top - boardRect.top + scrollTop;
 
-            let status: RouteLine['status'] = 'dim';
+            let status: RouteLine['status'] = 'dead';
             if (visited.has(node.id) && visited.has(targetId)) {
               status = 'visited';
             } else if (node.id === map.currentNodeId && reachable.has(targetId)) {
               status = 'reachable';
+            } else if (futureReachable.has(node.id) && futureReachable.has(targetId)) {
+              status = 'dim';
             }
 
             nextLines.push({
@@ -137,6 +140,9 @@ export function AdventureMap({ map, onSelectNode }: AdventureMapProps) {
               const isReachable = reachable.has(node.id) && !node.cleared;
               const isVisited = visited.has(node.id);
               const isCurrent = map.currentNodeId === node.id;
+              const isFuture = futureReachable.has(node.id);
+              const isMissed = !isVisited && !isFuture;
+              const showSudden = Boolean(node.hasSuddenBonus && !node.cleared && isFuture);
 
               return (
                 <button
@@ -150,16 +156,17 @@ export function AdventureMap({ map, onSelectNode }: AdventureMapProps) {
                   onClick={() => isReachable && onSelectNode(node)}
                   className={`pixel-btn map-node-btn ${isReachable ? 'reachable' : ''} ${
                     isVisited ? 'visited' : ''
-                  } ${isCurrent ? 'current' : ''} ${node.hasSuddenBonus ? 'sudden-gold' : ''}`}
+                  } ${isCurrent ? 'current' : ''} ${isMissed ? 'missed' : ''} ${
+                    showSudden ? 'sudden-gold' : ''
+                  }`}
                   style={{ borderColor: isReachable ? meta.color : undefined }}
                 >
                   <span className="map-node-icon" style={{ color: meta.color }}>
                     <GameIcon name={meta.icon} size={16} />
                   </span>
                   <span className="map-node-title">{meta.label}</span>
-                  {node.hasSuddenBonus && !node.cleared && (
-                    <span className="map-bonus-pip">★惊喜</span>
-                  )}
+                  {isCurrent && <span className="map-current-pip">当前</span>}
+                  {showSudden && <span className="map-bonus-pip">★惊喜</span>}
                   {node.cleared && (
                     <span className="map-cleared-pip">
                       <GameIcon name="check" size={12} />

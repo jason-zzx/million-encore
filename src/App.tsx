@@ -882,9 +882,13 @@ export function App() {
       setScreen('shop');
     } else if (node.type === 'event') {
       const cleared = markNodeCleared(markedRun, node.id);
-      const ev = THEATER_EVENTS[Math.floor(Math.random() * THEATER_EVENTS.length)];
+      const seen = cleared.seenEventIds ?? [];
+      const unseen = THEATER_EVENTS.filter((e) => !seen.includes(e.id));
+      const pool = unseen.length > 0 ? unseen : THEATER_EVENTS;
+      const ev = pool[Math.floor(Math.random() * pool.length)];
       updateRun({
         ...cleared,
+        seenEventIds: unseen.length > 0 ? [...seen, ev.id] : [ev.id],
         pendingEncounter: {
           kind: 'event',
           eventId: ev.id,
